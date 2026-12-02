@@ -1,5 +1,13 @@
 # Changelog
 
+## 1.1.0
+
+- **Free Up Space:** see what fills this Mac's disk, in plain words, and move what you don't need to the Trash. It finds app caches and logs, developer files (Xcode's build folder and device symbols, the Homebrew, npm, uv, pip, pnpm, Bun, Gradle and Cargo caches), data left by apps you deleted, big files you haven't opened in a while, old installers in Downloads, exact duplicates, and what's inside System Data: iPhone backups, Messages attachments, Docker's disk, the Trash, Time Machine snapshots and purgeable space.
+- Only what makes itself again is ticked for you. Leftovers, big files and duplicates say Look first, and one copy of each duplicate always stays. Code projects are skipped, and so are files only in iCloud.
+- Nothing is deleted: what you pick goes to the Trash, from your home folder only, and only what the last scan listed. An item whose app is open waits until you quit it. Nothing it finds is synced to your other Macs.
+- In the menu under Storage, in the sync window as Free Up Space, as `macsync clean` (`--safe`, `--trash id,id`, `--json`), and in Raycast as Check Disk Space and Free Up Space. `macsync://disk` opens it.
+- Full Disk Access is optional; with it, MacSync also sees iPhone backups, Mail and Messages attachments and apps' containers.
+
 ## 1.0.0
 
 - The anonymous install count treats Macs that sync with each other as one install, and the menu no longer asks about it. Settings, Count This Install Anonymously turns it off.

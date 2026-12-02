@@ -31,6 +31,10 @@ declare namespace Preferences {
   export type HomebrewUpgrade = ExtensionPreferences & {}
   /** Preferences accessible in the `share` command */
   export type Share = ExtensionPreferences & {}
+  /** Preferences accessible in the `free-up-space` command */
+  export type FreeUpSpace = ExtensionPreferences & {}
+  /** Preferences accessible in the `disk-space` command */
+  export type DiskSpace = ExtensionPreferences & {}
 }
 
 declare namespace Arguments {
@@ -52,5 +56,9 @@ declare namespace Arguments {
   export type HomebrewUpgrade = {}
   /** Arguments passed to the `share` command */
   export type Share = {}
+  /** Arguments passed to the `free-up-space` command */
+  export type FreeUpSpace = {}
+  /** Arguments passed to the `disk-space` command */
+  export type DiskSpace = {}
 }
 

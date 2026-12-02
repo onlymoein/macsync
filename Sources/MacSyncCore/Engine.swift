@@ -1323,6 +1323,9 @@ public final class Engine {
         return upgrader
     }
 
+    /// Finds what takes space on this Mac and moves what you pick to the Trash. Nothing it finds is synced.
+    public var cleaner: DiskCleaner { DiskCleaner(env: env, runner: runner) }
+
     /// Which files this Mac would share, and which it keeps because of a secret. Reads only.
     public func scanFiles() -> (shared: [SharedFileInfo], kept: [KeptFile]) { extras.scan() }
 

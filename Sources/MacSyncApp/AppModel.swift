@@ -91,6 +91,16 @@ final class AppModel: ObservableObject {
     @Published var importedSetups: [ImportedSetup] = []
     @Published var upgradeReport: UpgradeReport?
     @Published var upgradeBusy: Set<String> = []
+    /// What the last look at the disk found. Stays on this Mac; nothing about it is synced.
+    @Published var cleanupReport: CleanupReport?
+    @Published var scanningDisk = false
+    @Published var diskProgress: String?
+    /// Items on their way to the Trash.
+    @Published var trashingDisk: Set<String> = []
+    /// Ticked in Free Up Space. Safe items start ticked; yours never do.
+    @Published var diskSelection: Set<String> = []
+    /// Set from the menu to open the window at Free Up Space.
+    @Published var showDisk = false
 
     @Published var autoUpdate: Bool {
         didSet { UserDefaults.standard.set(autoUpdate, forKey: "autoUpdate") }
@@ -946,6 +956,7 @@ final class AppModel: ObservableObject {
         sendInstallCount()
         if Date().timeIntervalSince(lastUpdateCheck) > 120 { checkForUpdates(manual: false, force: true) }
         if adobeBusy == nil { refreshAdobe() }
+        scanDiskIfDue()
     }
 
     func checkForUpdates(manual: Bool = false, force: Bool = false) {
@@ -1039,6 +1050,10 @@ final class URLHandler: NSObject {
         case "share":
             ReviewWindow.shared.show(model: model)
             model.requestShare = true
+        case "disk":
+            model.showDisk = true
+            ReviewWindow.shared.show(model: model)
+            if model.cleanupReport == nil { model.scanDiskIfDue() }
         case "update":
             model.checkForUpdates(manual: true)
         default:

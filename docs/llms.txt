@@ -10,6 +10,7 @@
 
 ## Guides
 
+- [How to free up space on a Mac](https://onlymoein.github.io/macsync/free-up-space-on-mac/): Find what fills your Mac's disk, in plain words, and move what you don't need to the Trash.
 - [How to sync the Dock between Macs](https://onlymoein.github.io/macsync/sync-dock-between-macs/): Keep the same Dock, in the same order, on every Mac you own.
 - [How to install the same apps on all your Macs](https://onlymoein.github.io/macsync/sync-apps-between-macs/): See what your other Macs have and install it, without keeping a list.
 - [How to sync Mac settings between two computers](https://onlymoein.github.io/macsync/sync-mac-settings/): The same trackpad, keyboard, Finder and app settings on each Mac.

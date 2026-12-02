@@ -26,6 +26,9 @@ struct MenuView: View {
                 HomebrewRow(model: model)
                 MacSyncUpdateRow(model: model)
             }
+            MenuSection(title: "Storage") {
+                DiskMenuRow(model: model)
+            }
             Divider().padding(.top, 4)
             toolbar
         }

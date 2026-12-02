@@ -33,6 +33,9 @@ what's on them, and no IP addresses are kept. Settings > Count This Install Anon
 - **Login items, extensions and packages:** login items, VS Code and Cursor extensions, npm and uv
   tools, Homebrew taps, Claude Code plugins and Steam games.
 - **Sign-in list:** apps that need an account after they install, password manager first.
+- **Free Up Space:** what fills this Mac's disk, explained: caches, developer files, leftovers of deleted
+  apps, big files, duplicates and what's inside System Data. Only what makes itself again is ticked; what you
+  pick goes to the Trash. Nothing about it is synced.
 - **Safety:** a preview before every apply, a restore point before every apply, and one-click undo.
 
 Pro is behind a single switch, `ProLicense.enforced` in `Sources/MacSyncCore/Pro.swift`. It is
@@ -87,11 +90,15 @@ macsync apply              Apply, after showing the preview and asking
 macsync undo [--yes]       Undo the last apply
 macsync app-prefs          List the app preference domains you sync (add|remove <domain>)
 macsync restore-points     List saved restore points
+macsync clean              Show what takes space: caches, developer files, leftovers, big files,
+                           duplicates and System Data (changes nothing)
+    --safe                 Move everything that's safe to remove to the Trash
+    --trash id,id          Move these to the Trash (ids from `macsync clean`)
 ```
 
 ## Raycast
 
-`raycast/` has Sync Now, Apply Dock Layout, Undo Last Apply and Show Status. They call the same CLI.
+`raycast/` has Open Sync Window, Sync Now, Apply Dock Layout, Undo Last Apply, Show Status, Show History, Check Homebrew Updates, Update Homebrew Apps, Share My Setup, Check Disk Space and Free Up Space. They call the same CLI or open the app.
 
 ```bash
 cd raycast && npm install && npm run dev

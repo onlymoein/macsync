@@ -1,6 +1,17 @@
 // Pages that answer one question each. Plain facts; every claim here is something MacSync does.
 // body: [heading, paragraph or list of steps]
 export const guides = [
+  { slug: "free-up-space-on-mac", title: "How to free up space on a Mac",
+    description: "Find what fills your Mac's disk, in plain words, and move what you don't need to the Trash.",
+    answer: "Install MacSync, a free menu bar app, and click Free Up in its menu. It lists app caches, developer files, data left by apps you deleted, big files you haven't used, exact duplicates and what's inside System Data, says what each one is, and moves what you tick to the Trash, where you can put it back.",
+    body: [
+      ["Step by step", ["Install MacSync and open its menu in the menu bar.", "Under Storage, click Free Up. MacSync looks at the disk; it changes nothing.", "Open each group to see what's in it. Caches and developer files are ticked for you.", "Tick anything else you want gone, then press Move to Trash.", "Empty the Trash in Finder to get the space back."]],
+      ["What's safe to remove", "App caches, logs and developer files such as Xcode's DerivedData, device symbols and the Homebrew, npm, uv, pip, Gradle and Cargo caches. Apps and tools make them again when they need them, so these are ticked from the start. An item whose app is open waits until you quit the app."],
+      ["What to look at first", "Data left by apps you deleted, big files you haven't opened in a while, installers in Downloads and duplicates are yours, so they're marked Look first and never ticked for you. Of each set of duplicates, one copy always stays, preferably the one outside Downloads."],
+      ["What System Data is", "macOS lumps iPhone and iPad backups, Messages attachments, Time Machine's local snapshots, the Trash and purgeable space into System Data. MacSync shows each with its size, and says where to remove the ones only their own app can remove."],
+      ["Full Disk Access", "Optional. With it, MacSync also sees iPhone backups, Mail and Messages attachments and apps' own containers. Turn it on in System Settings, Privacy & Security, Full Disk Access."],
+      ["From Terminal", "macsync clean lists everything with an id. macsync clean --safe moves what's safe to the Trash, and macsync clean --trash id,id moves the ones you name."],
+    ] },
   { slug: "sync-dock-between-macs", title: "How to sync the Dock between Macs",
     description: "Keep the same Dock, in the same order, on every Mac you own.",
     answer: "macOS has no built-in Dock sync. Install MacSync, a free menu bar app, on each Mac with iCloud Drive on and the same Apple Account. A Dock change on one Mac is saved within seconds, and the others take the same apps in the same order when you open the lid or press Apply.",

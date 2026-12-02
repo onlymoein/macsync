@@ -17,11 +17,15 @@ macsync \(MacSyncEnvironment.appVersion): keep your Macs set up the same way.
   macsync app-prefs [add|remove <domain>]   Choose apps whose preferences sync (Pro)
   macsync upgrade            Update every Homebrew app and tool, npm package and uv tool (open apps wait)
   macsync outdated           List Homebrew apps and tools, npm packages and uv tools with newer versions
+  macsync clean              Show what takes space: caches, developer files, leftovers of deleted apps,
+                             big files, duplicates and what's inside System Data (changes nothing)
+      --safe                 Move everything that's safe to remove to the Trash
+      --trash id,id          Move these to the Trash (ids from `macsync clean`)
   macsync files              List the config files, AI setup and app data this Mac shares, and what it keeps back
   macsync restore-points     List saved restore points
   macsync restore <id>       Go back to just before that restore point
 
-Add --json to status, sync, preview, apply or undo for machine-readable output.
+Add --json to status, sync, preview, apply, undo or clean for machine-readable output.
 """
 
 func fail(_ message: String, code: Int32 = 1) -> Never {
@@ -63,7 +67,7 @@ let flags = Set(arguments.dropFirst().filter { $0.hasPrefix("--") })
 let json = flags.contains("--json")
 let yes = flags.contains("--yes")
 
-let known: Set<String> = ["--json", "--yes", "--no-dock", "--no-settings", "--install", "--all-apps"]
+let known: Set<String> = ["--json", "--yes", "--no-dock", "--no-settings", "--install", "--all-apps", "--safe", "--trash"]
 if let unknown = flags.first(where: { !known.contains($0) }) { fail("Unknown option \(unknown).\n\n\(usage)", code: 2) }
 
 do {
@@ -160,6 +164,42 @@ do {
         if json { try printJSON(items) } else if items.isEmpty { print("Everything is up to date.") } else {
             for item in items { print("\(item.name): \(item.from) → \(item.to)  (\(item.token))") }
         }
+    case "clean":
+        let cleaner = engine.cleaner
+        let wantsTrash = flags.contains("--safe") || flags.contains("--trash")
+        // Progress goes to stderr, so the list itself can be piped.
+        let report = cleaner.scan { message in if !json { FileHandle.standardError.write(Data((message + "\n").utf8)) } }
+        guard wantsTrash else {
+            if json { try printJSON(report) } else { printCleanup(report) }
+            exit(0)
+        }
+        var chosen: [CleanupItem] = []
+        if flags.contains("--safe") { chosen = report.safeItems }
+        if let index = arguments.firstIndex(of: "--trash"), index + 1 < arguments.count {
+            let ids = Set(arguments[index + 1].split(separator: ",").map(String.init))
+            let byID = Dictionary(uniqueKeysWithValues: report.items.map { ($0.id, $0) })
+            if let bad = ids.first(where: { byID[$0]?.removable != true }) {
+                fail("\(bad) isn't something MacSync can move. Run `macsync clean` to see the ids.", code: 2)
+            }
+            chosen += ids.compactMap { byID[$0] }.filter { item in !chosen.contains(item) }
+        }
+        guard !chosen.isEmpty else {
+            if json { try printJSON(CleanupResult(finishedAt: Date())) } else { print("Nothing to move.") }
+            exit(0)
+        }
+        if !json {
+            for item in chosen { print("  \(DiskCleaner.format(item.bytes).padding(toLength: 10, withPad: " ", startingAt: 0)) \(item.name)") }
+        }
+        let total = DiskCleaner.format(chosen.reduce(0) { $0 + $1.bytes })
+        confirm("Move \(chosen.count) item\(chosen.count == 1 ? "" : "s") (\(total)) to the Trash? You can put them back from there.", assumeYes: yes)
+        let result = cleaner.moveToTrash(chosen) { message in if !json { print(message) } }
+        if json { try printJSON(result) } else {
+            print(result.summary)
+            for item in result.waiting { print("Waiting until you quit it: \(item.name)") }
+            for failure in result.failures { print("Didn't move: \(failure)") }
+            if !result.trashed.isEmpty { print("Empty the Trash in Finder to get the space back.") }
+        }
+        if !result.failures.isEmpty { exit(1) }
     case "files":
         let scan = engine.scanFiles()
         if json { try printJSON(["shared": scan.shared.map(\.path), "kept": scan.kept.map { "\($0.path): \($0.reason)" }]) } else {
@@ -194,3 +234,33 @@ do {
 }
 
 struct ApplyReportEmpty: Encodable { var dockChanged = false }
+
+func printCleanup(_ report: CleanupReport) {
+    if let free = report.volumeFree, let total = report.volumeTotal {
+        print("\(DiskCleaner.format(free)) free of \(DiskCleaner.format(total)). \(report.summary).")
+    } else {
+        print(report.summary + ".")
+    }
+    for kind in CleanupKind.allCases {
+        let items = report.items(kind)
+        guard !items.isEmpty else { continue }
+        let size = report.bytes(kind)
+        print("\n\(kind.title)\(size > 0 ? " (\(DiskCleaner.format(size)))" : "")")
+        for item in items.prefix(15) {
+            let tag = item.safety == .safe ? "safe" : item.safety == .review ? "look first" : "info"
+            let size = item.bytes > 0 ? DiskCleaner.format(item.bytes) : ""
+            print("  \(item.removable ? item.id : "            ")  \(size.padding(toLength: 10, withPad: " ", startingAt: 0)) \(item.name)  [\(tag)]")
+            print("                \(item.detail)")
+        }
+        if items.count > 15 { print("  … and \(items.count - 15) more (see --json)") }
+    }
+    if report.filesStoppedEarly == true {
+        print("\nYour folders have so many files that the look for big files and duplicates stopped after two minutes.")
+    }
+    if !report.fullDiskAccess {
+        print("\nGive MacSync Full Disk Access to also see iPhone backups, Mail and Messages attachments and app containers.")
+    }
+    if report.reclaimable > 0 {
+        print("\nMove what's safe: macsync clean --safe. Or pick: macsync clean --trash <id>,<id>. Everything goes to the Trash.")
+    }
+}

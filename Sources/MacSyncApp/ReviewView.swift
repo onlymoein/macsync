@@ -82,6 +82,7 @@ struct ReviewView: View {
                     }
                     if filter == nil {
                     UpdatesPanel(model: model)
+                    DiskPanel(model: model).id("disk")
                     AIAppsPanel(model: model)
                     }
                     if filter == nil || filter == .craft {
@@ -138,8 +139,9 @@ struct ReviewView: View {
                 .padding(.top, 34)
                 .padding(.bottom, 96)
             }
-            .onAppear { jumpToHistory(scroller) }
+            .onAppear { jumpToHistory(scroller); jumpToDisk(scroller) }
             .onChange(of: model.showHistory) { _ in jumpToHistory(scroller) }
+            .onChange(of: model.showDisk) { _ in jumpToDisk(scroller) }
             }
             footer
         }
@@ -190,6 +192,16 @@ struct ReviewView: View {
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.3) {
             withAnimation { scroller.scrollTo("history", anchor: .top) }
             model.showHistory = false
+        }
+    }
+
+    private func jumpToDisk(_ scroller: ScrollViewProxy) {
+        guard model.showDisk else { return }
+        filter = nil
+        UserDefaults.standard.set(true, forKey: "review.disk.open")
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.3) {
+            withAnimation { scroller.scrollTo("disk", anchor: .top) }
+            model.showDisk = false
         }
     }
 
@@ -1622,7 +1634,7 @@ private struct SettingsPanel: View {
 /// Test builds only: one section of the sync window on its own, for the website's pictures.
 extension ReviewView {
     static let probeSections = ["dock", "notInstalled", "artcraft", "apps", "appStore", "tools", "toRemove", "settings", "history",
-                                "config", "ai", "signin", "updates", "share", "artcraftBusy", "ai-apps", "adobe"]
+                                "config", "ai", "signin", "updates", "share", "artcraftBusy", "ai-apps", "adobe", "disk"]
 
     @MainActor static func probeSection(_ key: String, model: AppModel) -> AnyView? {
         let o = model.overview
@@ -1650,6 +1662,40 @@ extension ReviewView {
         case "settings":
             panel = o?.settingsPlan.map { AnyView(SettingsPanel(plan: $0, model: model)) } ?? AnyView(SettingsMatchPanel(model: model))
         case "history": panel = AnyView(HistoryPanel(model: model))
+        case "disk":
+            // Made-up items, for the website: never anyone's real files.
+            let home = "/Users/alex"
+            func item(_ kind: CleanupKind, _ name: String, _ detail: String, _ path: String, _ gb: Double, _ safety: CleanupSafety,
+                      keeps: String? = nil) -> CleanupItem {
+                CleanupItem(kind: kind, name: name, detail: detail, paths: path.isEmpty ? [] : [home + path], bytes: Int64(gb * 1_000_000_000),
+                            safety: safety, keeps: keeps.map { home + $0 })
+            }
+            let items = [
+                item(.cache, "Google Chrome", "Google Chrome makes these again when it needs them.", "/Library/Caches/Google", 1.8, .safe),
+                item(.cache, "Spotify", "Spotify makes these again when it needs them.", "/Library/Caches/com.spotify.client", 1.2, .safe),
+                item(.cache, "App logs", "Records apps keep of what they did. They start new ones.", "/Library/Logs/DiagnosticReports", 0.31, .safe),
+                item(.developer, "Xcode build files", "Xcode builds them again the next time you build.", "/Library/Developer/Xcode/DerivedData", 14.2, .safe),
+                item(.developer, "iPhone and iPad symbols", "Xcode downloads them again when you connect the device.", "/Library/Developer/Xcode/iOS DeviceSupport", 6.4, .safe),
+                item(.developer, "Homebrew downloads", "Installers Homebrew kept after installing. It downloads them again if it needs to.", "/Library/Caches/Homebrew", 2.9, .safe),
+                item(.developer, "npm cache", "npm downloads packages again when a project needs them.", "/.npm/_cacache", 1.6, .safe),
+                item(.leftover, "Sketchbook", "Sketchbook isn't on this Mac. It left data in 4 places, last changed 8 months ago.", "/Library/Application Support/Sketchbook", 2.3, .review),
+                item(.largeFile, "Holiday edit final.mov", "A big file, last opened or changed 1 year ago. In ~/Movies.", "/Movies/Holiday edit final.mov", 8.7, .review),
+                item(.largeFile, "Install macOS.dmg", "An installer you downloaded. You can download it again if you need it.", "/Downloads/Install macOS.dmg", 1.1, .review),
+                item(.duplicate, "Wedding photos.zip", "2 copies. The one in ~/Documents/Wedding photos.zip stays.", "/Downloads/Wedding photos.zip", 3.4, .review,
+                     keeps: "/Documents/Wedding photos.zip"),
+                item(.systemData, "Backup of Alex's iPhone", "An iPhone or iPad backup from 2 years ago. Keep the newest backup of a device you still use.",
+                     "/Library/Application Support/MobileSync/Backup/0001", 21.5, .review),
+                item(.systemData, "Messages attachments", "Photos and files from your conversations. Remove them in Messages, or have it keep messages for less time.", "", 9.8, .info),
+                item(.systemData, "Purgeable space", "iCloud copies, caches and snapshots macOS removes by itself when it needs the room.", "", 12.6, .info),
+            ]
+            model.cleanupReport = CleanupReport(scannedAt: Date().addingTimeInterval(-240), items: items, volumeTotal: 994_000_000_000,
+                                                volumeFree: 61_000_000_000, fullDiskAccess: true)
+            model.diskSelection = Set(model.cleanupReport!.safeItems.map(\.id))
+            model.scanningDisk = false
+            model.diskProgress = nil
+            UserDefaults.standard.set(true, forKey: "review.disk.open")
+            for kind in CleanupKind.allCases { UserDefaults.standard.set(true, forKey: "review.disk.\(kind.rawValue).open") }
+            panel = AnyView(DiskPanel(model: model))
         case "share": panel = AnyView(ShareSheet(model: model, demoName: "Alex").background(Color(nsColor: .windowBackgroundColor)))
         case "ai-apps":
             model.aiApps = model.engine.aiApps()
