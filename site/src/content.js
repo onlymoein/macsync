@@ -60,6 +60,8 @@ export const features = [
     points: ["Pick sections with switches", "Send with AirDrop, Messages or Mail", "They pick what to take", "Secrets left out"] },
   { icon: "trash", color: "#ff453a", title: "Remove everywhere", text: "Remove an app from all your Macs at once, or from just this one.",
     points: ["Homebrew uninstalls its apps", "Everything else goes to the Trash", "Each Mac asks before removing", "Bring Back if you change your mind"] },
+  { icon: "disk", color: "#34c759", title: "Free up space", text: "See what fills your disk, in plain words, and move what you don't need to the Trash.",
+    points: ["Caches and developer files, ticked for you", "Leftovers of apps you deleted", "Big old files, installers and exact duplicates", "What's inside System Data, explained"] },
   { icon: "clock", color: "#8e8e93", title: "Safe by design", text: "Nothing changes until you press Apply, and every Apply can be undone.",
     points: ["Preview everything first", "A restore point before each Apply", "Go back to any of the last 20", "Updates itself while you work"] },
   { icon: "key", color: "#ac8e68", title: "Ready to work", text: "The same apps open at login, extensions are in place, and a list helps you sign in.",
@@ -98,6 +100,7 @@ export const optionGroups = [
       { label: "Login items", detail: "Apps that open when you log in.", on: true },
       { label: "Extensions and packages", detail: "VS Code, Cursor, npm, uv, taps, simulators, Android SDK.", on: true },
       { label: "Removed on your other Macs", detail: "Apps you deleted somewhere else.", on: false },
+      { label: "Free Up Space", detail: "What takes room on this Mac. Only what's safe is ticked; your own files never are.", on: true },
     ],
   },
 ];
@@ -142,6 +145,11 @@ export const sections = [
   { id: "artcraft", label: "ArtCraft", shot: "artcraft", title: "ArtCraft",
     text: "Every app in ArtCraft Launcher's catalog.",
     points: ["Install All, Update All or Remove All", "Checked against checksums and the signature", "Installed in the launcher's folder", "A bar with each step and its percent", "Homebrew's list kept true, nothing downloaded twice"] },
+  { id: "disk", label: "Free Up Space", shot: "disk", title: "Free Up Space",
+    text: "What takes room on this Mac, each thing explained, with a tick to move it to the Trash.",
+    points: ["App caches and developer files: Xcode, Homebrew, npm, uv, Gradle and more", "Data left by apps you deleted, grouped by app",
+      "Big files you haven't opened in a while, old installers and exact duplicates", "Inside System Data: iPhone backups, Messages attachments, the Trash, snapshots",
+      "Only what makes itself again is ticked; your own files say Look first", "Everything goes to the Trash, and nothing about it leaves this Mac"] },
   { id: "toRemove", label: "Removed", shot: "toRemove", title: "Removed on your other Macs",
     text: "Apps you deleted somewhere else.",
     points: ["Uninstall here, or Keep Here", "Homebrew uninstalls; the rest go to the Trash", "Nothing is lost"] },
@@ -237,7 +245,7 @@ export const never = ["Passwords, tokens, API keys and license keys", "SSH and G
   "The apps themselves: they come from where they're published"];
 
 export const raycast = ["Open Sync Window", "Sync Now", "Apply Dock Layout", "Undo", "Show Status", "Show History",
-  "Check Homebrew Updates", "Update Homebrew Apps", "Share My Setup"];
+  "Check Homebrew Updates", "Update Homebrew Apps", "Share My Setup", "Check Disk Space", "Free Up Space"];
 
 export const cli = `# each Mac and whether it's in sync
 macsync status
@@ -251,7 +259,10 @@ macsync restore-points
 macsync outdated
 macsync upgrade
 # what this Mac shares, and what it keeps back
-macsync files`;
+macsync files
+# what takes space, then move what's safe to the Trash
+macsync clean
+macsync clean --safe`;
 
 export const faq = [
   ["What is MacSync?", "MacSync is a free, open-source menu bar app for macOS 13 and later that keeps several Macs set up the same way. It syncs the Dock, apps, system settings, config files, AI tools and developer setup through your own iCloud Drive, and changes nothing until you press Apply."],
@@ -268,6 +279,8 @@ export const faq = [
   ["How does it install apps I downloaded myself?", "It finds where the app is published, through Homebrew's public list or the app's own update feed, downloads it from there, checks it, and installs it or opens the installer."],
   ["Does it sync Xcode and Android Studio?", "Their settings, themes, key bindings and templates, plus the simulators and Android SDK packages each Mac has. Never provisioning profiles, keystores or adb keys, and Android licenses are never accepted for you."],
   ["Does it work with ArtCraft Launcher?", "Yes. Craft apps install into the launcher's folder and are recorded in its list, so the launcher shows them and keeps them updated."],
+  ["How do I free up space on my Mac?", "Open MacSync's menu and click Free Up. It lists app caches, developer files like Xcode's build folder, data left by apps you deleted, big files you haven't used, exact duplicates, and what's inside System Data, each with what it is. Caches and developer files are ticked for you because they make themselves again; your own files never are. Everything you pick goes to the Trash, so you can put it back."],
+  ["Does Free Up Space delete anything?", "No. It moves what you tick to the Trash, where you can put it back, and only things a scan listed in your home folder. It never touches macOS itself, iCloud Drive's own folder or MacSync's sync folder, and nothing it finds is synced to your other Macs. The space comes back when you empty the Trash."],
   ["What if I don't like a change?", "Press Undo in the menu, or open History and restore any of the last 20 applies. Installed apps stay installed."],
   ["How does it stay up to date?", "MacSync checks for a new version when you open its menu and every ten minutes, and installs it once it isn't busy. Turn that off in Settings, or click Check in the menu."],
   ["Is it open source?", "Yes, under the MIT license. The code is on GitHub, and this page's glass is liquidglass, from the same GitHub."],

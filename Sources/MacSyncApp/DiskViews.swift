@@ -1,0 +1,275 @@
+import AppKit
+import MacSyncCore
+import SwiftUI
+
+/// Free Up Space, in the sync window: what takes room on this Mac, explained, with a tick for
+/// each thing that can go to the Trash.
+struct DiskPanel: View {
+    @ObservedObject var model: AppModel
+    @AppStorage("review.disk.open") private var open = false
+    @State private var confirm = false
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            let report = model.cleanupReport
+            let chosen = model.selectedDiskItems
+            let chosenBytes = chosen.reduce(Int64(0)) { $0 + $1.bytes }
+            PanelHeader(symbol: "internaldrive.fill", title: "Free Up Space", subtitle: subtitle(report), isExpanded: $open) {
+                Button(model.scanningDisk ? "Looking…" : "Scan Again") { model.scanDisk() }
+                    .glassButton().controlSize(.small)
+                    .disabled(model.scanningDisk || !model.trashingDisk.isEmpty)
+                    .help("Look at what takes space again. Changes nothing.")
+                if !chosen.isEmpty {
+                    Button("Move \(DiskCleaner.format(chosenBytes)) to Trash") { confirm = true }
+                        .primaryGlassButton().controlSize(.small)
+                        .disabled(model.scanningDisk || !model.trashingDisk.isEmpty)
+                }
+            }
+            if open {
+                if let report {
+                    DiskBar(report: report, chosen: chosenBytes)
+                    if let result = report.lastResult, Date().timeIntervalSince(result.finishedAt) < 3600 {
+                        Label(result.summary + (result.trashed.isEmpty ? "" : ". Empty the Trash in Finder to get the space back."),
+                              systemImage: result.failures.isEmpty ? "checkmark.circle" : "exclamationmark.triangle")
+                            .font(.caption).foregroundStyle(result.failures.isEmpty ? Color.secondary : Color.warning)
+                        ForEach(result.failures, id: \.self) { Text($0).font(.caption).foregroundStyle(Color.warning) }
+                    }
+                    if !report.fullDiskAccess {
+                        HStack(spacing: 10) {
+                            Label("With Full Disk Access, MacSync also sees iPhone backups, Mail and Messages attachments and apps' own folders.",
+                                  systemImage: "lock.shield").font(.caption).foregroundStyle(.secondary)
+                            Spacer(minLength: 6)
+                            Button("Open Settings") { model.openFullDiskAccessSettings() }.glassButton().controlSize(.small)
+                        }
+                    }
+                    if report.filesStoppedEarly == true {
+                        Label("Your folders have so many files that the look for big files and duplicates stopped after two minutes.",
+                              systemImage: "clock").font(.caption).foregroundStyle(.secondary)
+                    }
+                    Text("Nothing is deleted: what you pick goes to the Trash, where you can put it back. Nothing here is synced to your other Macs.")
+                        .font(.caption).foregroundStyle(.secondary)
+                    ForEach(CleanupKind.allCases) { kind in
+                        let items = report.items(kind)
+                        if !items.isEmpty { DiskKindGroup(kind: kind, items: items, model: model) }
+                    }
+                } else if model.scanningDisk {
+                    HStack(spacing: 8) { ProgressView().controlSize(.small); Text(model.diskProgress ?? "Looking…").font(.callout) }
+                } else {
+                    Text("Press Scan Again to see what takes space on this Mac.").font(.callout).foregroundStyle(.secondary)
+                }
+            }
+        }
+        .padding(18)
+        .glassPanel()
+        .confirmationDialog("Move \(model.selectedDiskItems.count) item\(model.selectedDiskItems.count == 1 ? "" : "s") to the Trash?",
+                            isPresented: $confirm) {
+            Button("Move to Trash", role: .destructive) { model.moveToTrash(model.selectedDiskItems) }
+        } message: {
+            Text("You can put them back from the Trash. The space comes back when you empty it. Anything whose app is open waits until you quit it.")
+        }
+    }
+
+    private func subtitle(_ report: CleanupReport?) -> String {
+        if model.scanningDisk || !model.trashingDisk.isEmpty { return model.diskProgress ?? "Looking at what takes space…" }
+        guard let report else { return "Caches, developer files, leftovers of deleted apps, big files, duplicates and System Data" }
+        var parts: [String] = []
+        if let free = report.volumeFree, let total = report.volumeTotal {
+            parts.append("\(DiskCleaner.format(free)) free of \(DiskCleaner.format(total))")
+        }
+        parts.append(report.summary)
+        parts.append("looked \(report.scannedAt.formatted(.relative(presentation: .named)))")
+        return parts.joined(separator: " · ")
+    }
+}
+
+/// The disk as one bar: used, what you ticked, free.
+private struct DiskBar: View {
+    let report: CleanupReport
+    let chosen: Int64
+
+    var body: some View {
+        if let total = report.volumeTotal, let free = report.volumeFree, total > 0 {
+            let used = max(0, total - free)
+            VStack(alignment: .leading, spacing: 4) {
+                GeometryReader { geo in
+                    let width = geo.size.width
+                    let usedWidth = width * CGFloat(Double(used) / Double(total))
+                    let chosenWidth = min(usedWidth, width * CGFloat(Double(chosen) / Double(total)))
+                    ZStack(alignment: .leading) {
+                        Capsule().fill(Color.secondary.opacity(0.15))
+                        Capsule().fill(Color.accentColor.opacity(0.75)).frame(width: max(usedWidth, 4))
+                        Rectangle().fill(Color.green.opacity(0.85))
+                            .frame(width: chosenWidth)
+                            .offset(x: usedWidth - chosenWidth)
+                    }
+                    .clipShape(Capsule())
+                }
+                .frame(height: 10)
+                HStack(spacing: 12) {
+                    legend(.accentColor, "Used \(DiskCleaner.format(used))")
+                    if chosen > 0 { legend(.green, "Ticked \(DiskCleaner.format(chosen))") }
+                    legend(Color.secondary.opacity(0.4), "Free \(DiskCleaner.format(free))")
+                }
+                .font(.caption).foregroundStyle(.secondary)
+            }
+        }
+    }
+
+    private func legend(_ color: Color, _ text: String) -> some View {
+        HStack(spacing: 4) { Circle().fill(color).frame(width: 7, height: 7); Text(text) }
+    }
+}
+
+/// One kind of thing (caches, leftovers…): a line you can tick all at once, and its items.
+private struct DiskKindGroup: View {
+    let kind: CleanupKind
+    let items: [CleanupItem]
+    @ObservedObject var model: AppModel
+    @State private var showAll = false
+    private var open: Binding<Bool> {
+        Binding(get: { UserDefaults.standard.bool(forKey: "review.disk.\(kind.rawValue).open") },
+                set: { UserDefaults.standard.set($0, forKey: "review.disk.\(kind.rawValue).open"); model.objectWillChange.send() })
+    }
+
+    var body: some View {
+        let removable = items.filter(\.removable)
+        let ticked = removable.filter { model.diskSelection.contains($0.id) }
+        let bytes = (removable.isEmpty ? items : removable).reduce(Int64(0)) { $0 + $1.bytes }
+        VStack(alignment: .leading, spacing: 4) {
+            HStack(spacing: 10) {
+                if removable.isEmpty {
+                    Color.clear.frame(width: 18)
+                } else {
+                    Button {
+                        let ids = removable.map(\.id)
+                        if ticked.count == removable.count { model.diskSelection.subtract(ids) } else { model.diskSelection.formUnion(ids) }
+                    } label: {
+                        Image(systemName: ticked.isEmpty ? "square" : ticked.count == removable.count ? "checkmark.square.fill" : "minus.square.fill")
+                            .font(.system(size: 15)).foregroundStyle(ticked.isEmpty ? Color.secondary : Color.accentColor)
+                    }
+                    .buttonStyle(.plain)
+                    .help(ticked.count == removable.count ? "Untick all of these" : "Tick all of these")
+                    .accessibilityLabel("Tick all \(kind.title)")
+                }
+                Button { withAnimation(.easeInOut(duration: 0.2)) { open.wrappedValue.toggle() } } label: {
+                    HStack(spacing: 10) {
+                        Image(systemName: "chevron.right").font(.caption.weight(.bold)).foregroundStyle(.secondary)
+                            .rotationEffect(.degrees(open.wrappedValue ? 90 : 0)).frame(width: 10)
+                        Image(systemName: kind.symbol).font(.system(size: 13, weight: .semibold)).foregroundStyle(Color.accentColor)
+                            .frame(width: 26, height: 26)
+                            .background(Color.accentColor.opacity(0.14), in: RoundedRectangle(cornerRadius: 7, style: .continuous))
+                        VStack(alignment: .leading, spacing: 1) {
+                            Text(kind.title).font(.body.weight(.semibold))
+                            Text(kind.explanation).font(.caption).foregroundStyle(.secondary).lineLimit(2)
+                        }
+                        Spacer(minLength: 8)
+                        VStack(alignment: .trailing, spacing: 1) {
+                            if bytes > 0 { Text(DiskCleaner.format(bytes)).font(.body.monospacedDigit().weight(.medium)) }
+                            Text("\(items.count) item\(items.count == 1 ? "" : "s")").font(.caption).foregroundStyle(.secondary)
+                        }
+                    }
+                    .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+            }
+            .padding(.vertical, 4)
+            if open.wrappedValue {
+                let shown = showAll ? items : Array(items.prefix(40))
+                ForEach(shown) { DiskItemRow(item: $0, model: model) }
+                if items.count > shown.count {
+                    Button("Show \(items.count - shown.count) more") { showAll = true }.buttonStyle(.link).font(.caption).padding(.leading, 64)
+                }
+            }
+        }
+    }
+}
+
+private struct DiskItemRow: View {
+    let item: CleanupItem
+    @ObservedObject var model: AppModel
+
+    var body: some View {
+        HStack(alignment: .top, spacing: 10) {
+            if item.removable {
+                Toggle("", isOn: Binding(get: { model.diskSelection.contains(item.id) },
+                                         set: { on in if on { model.diskSelection.insert(item.id) } else { model.diskSelection.remove(item.id) } }))
+                    .toggleStyle(.checkbox).labelsHidden()
+                    .accessibilityLabel("Move \(item.name) to the Trash")
+            } else {
+                Image(systemName: "info.circle").foregroundStyle(.secondary).frame(width: 16)
+            }
+            VStack(alignment: .leading, spacing: 2) {
+                HStack(spacing: 6) {
+                    Text(item.name).font(.callout.weight(.medium)).lineLimit(1).truncationMode(.middle)
+                    if item.safety == .review {
+                        Text("Look first").font(.caption2.weight(.semibold)).foregroundStyle(Color.warning)
+                            .padding(.horizontal, 5).padding(.vertical, 1)
+                            .background(Color.warning.opacity(0.14), in: Capsule())
+                    }
+                    if item.inICloud == true {
+                        Image(systemName: "icloud").font(.caption).foregroundStyle(.secondary).help("In iCloud Drive: it goes from every device")
+                    }
+                }
+                Text(item.detail).font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+            }
+            Spacer(minLength: 8)
+            if model.trashingDisk.contains(item.id) {
+                ProgressView().controlSize(.small)
+            } else {
+                if item.bytes > 0 { Text(DiskCleaner.format(item.bytes)).font(.callout.monospacedDigit()).foregroundStyle(.secondary) }
+                if !item.paths.isEmpty {
+                    Button { model.revealInFinder(item) } label: { Image(systemName: "magnifyingglass") }
+                        .buttonStyle(.borderless).help("Show in Finder")
+                        .accessibilityLabel("Show \(item.name) in Finder")
+                }
+            }
+        }
+        .padding(.leading, 28).padding(.vertical, 3)
+    }
+}
+
+/// The menu's line about the disk: how much can be freed, or what's happening.
+struct DiskMenuRow: View {
+    @ObservedObject var model: AppModel
+
+    var body: some View {
+        HStack(spacing: 10) {
+            Image(systemName: "internaldrive").font(.system(size: 16)).foregroundStyle(.secondary).frame(width: 28)
+            VStack(alignment: .leading, spacing: 1) {
+                Text(title).font(.body).lineLimit(1)
+                if let detail { Text(detail).font(.caption).foregroundStyle(.secondary).lineLimit(1) }
+            }
+            Spacer(minLength: 6)
+            if model.scanningDisk || !model.trashingDisk.isEmpty { ProgressView().controlSize(.small) }
+            else if (model.cleanupReport?.reclaimable ?? 0) > 0 {
+                Button("Free Up") { open() }.buttonStyle(.borderless).font(.caption.weight(.semibold)).foregroundStyle(Color.accentColor)
+            } else {
+                Button { model.scanDisk() } label: { Image(systemName: "arrow.clockwise") }
+                    .buttonStyle(.borderless).help("Look at what takes space. Changes nothing.")
+            }
+        }
+        .padding(.horizontal, 8).padding(.vertical, 5)
+        .contentShape(Rectangle())
+        .onTapGesture { open() }
+    }
+
+    private func open() {
+        model.showDisk = true
+        ReviewWindow.shared.show(model: model)
+    }
+
+    private var title: String {
+        if !model.trashingDisk.isEmpty { return "Moving to the Trash…" }
+        if model.scanningDisk { return "Looking at what takes space…" }
+        guard let report = model.cleanupReport else { return "See what takes space" }
+        return report.reclaimable > 0 ? "\(DiskCleaner.format(report.reclaimable)) you can free up" : "Nothing to free up"
+    }
+
+    private var detail: String? {
+        guard !model.scanningDisk, model.trashingDisk.isEmpty, let report = model.cleanupReport else { return nil }
+        var parts: [String] = []
+        if let free = report.volumeFree { parts.append("\(DiskCleaner.format(free)) free") }
+        if report.safeBytes > 0 { parts.append("\(DiskCleaner.format(report.safeBytes)) safe to remove") }
+        return parts.joined(separator: " · ")
+    }
+}

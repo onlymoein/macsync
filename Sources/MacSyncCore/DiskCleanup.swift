@@ -1,0 +1,787 @@
+import AppKit
+import CryptoKit
+import Foundation
+
+/// What a found item is. The order is the order they're shown in.
+public enum CleanupKind: String, Codable, CaseIterable, Identifiable {
+    case cache, developer, leftover, largeFile, duplicate, systemData
+    public var id: String { rawValue }
+
+    public var title: String {
+        switch self {
+        case .cache: return "App caches"
+        case .developer: return "Developer files"
+        case .leftover: return "Left by deleted apps"
+        case .largeFile: return "Big files you haven't used"
+        case .duplicate: return "Duplicate files"
+        case .systemData: return "Inside System Data"
+        }
+    }
+
+    public var explanation: String {
+        switch self {
+        case .cache: return "Apps keep these to open things faster, and make them again when they need to."
+        case .developer: return "Build files, downloads and device symbols that developer tools make again or download again."
+        case .leftover: return "Settings and data from apps that aren't on this Mac any more. Nothing changed inside them for a while."
+        case .largeFile: return "Your own files: big ones, and installers you already used. Look before you remove them."
+        case .duplicate: return "Files that are exactly the same, byte for byte. One copy of each always stays."
+        case .systemData: return "What macOS counts as System Data, so it isn't a mystery number."
+        }
+    }
+
+    public var symbol: String {
+        switch self {
+        case .cache: return "shippingbox"
+        case .developer: return "hammer"
+        case .leftover: return "app.dashed"
+        case .largeFile: return "doc.richtext"
+        case .duplicate: return "doc.on.doc"
+        case .systemData: return "gearshape.2"
+        }
+    }
+}
+
+/// How sure MacSync is that removing an item is harmless.
+public enum CleanupSafety: String, Codable {
+    /// Made again by itself. Ticked from the start.
+    case safe
+    /// Yours, or maybe still wanted. Never ticked for you.
+    case review
+    /// Explained here, removed somewhere else.
+    case info
+}
+
+/// One thing that takes space: a folder, a file, an app's leftovers in several places, or the
+/// extra copies of a duplicate.
+public struct CleanupItem: Codable, Equatable, Identifiable, Hashable {
+    public var id: String
+    public var kind: CleanupKind
+    public var name: String
+    /// What it is and what happens when it goes, in a sentence.
+    public var detail: String
+    /// Everything that goes to the Trash together. The kept copy of a duplicate is never here.
+    public var paths: [String]
+    public var bytes: Int64
+    public var safety: CleanupSafety
+    /// When anything inside last changed.
+    public var modified: Date?
+    /// The app it belongs to, so it can wait while that app is open.
+    public var bundleID: String?
+    /// The copy of a duplicate that stays.
+    public var keeps: String?
+    /// In iCloud Drive: removing it removes it from every device.
+    public var inICloud: Bool?
+
+    public var removable: Bool { safety != .info && !paths.isEmpty }
+
+    public init(kind: CleanupKind, name: String, detail: String, paths: [String], bytes: Int64, safety: CleanupSafety,
+                modified: Date? = nil, bundleID: String? = nil, keeps: String? = nil, inICloud: Bool? = nil, id: String? = nil) {
+        self.kind = kind; self.name = name; self.detail = detail; self.paths = paths; self.bytes = bytes; self.safety = safety
+        self.modified = modified; self.bundleID = bundleID; self.keeps = keeps; self.inICloud = inICloud
+        self.id = id ?? DiskCleaner.shortID(kind.rawValue + ":" + paths.joined(separator: "\n") + (paths.isEmpty ? name : ""))
+    }
+}
+
+public struct CleanupResult: Codable, Equatable {
+    public var finishedAt: Date
+    public var trashed: [CleanupItem] = []
+    /// The app they belong to is open, so they wait until it's quit.
+    public var waiting: [CleanupItem] = []
+    public var failures: [String] = []
+    public var freed: Int64 { trashed.reduce(0) { $0 + $1.bytes } }
+
+    public init(finishedAt: Date, trashed: [CleanupItem] = [], waiting: [CleanupItem] = [], failures: [String] = []) {
+        self.finishedAt = finishedAt; self.trashed = trashed; self.waiting = waiting; self.failures = failures
+    }
+
+    public var summary: String {
+        var parts: [String] = []
+        if !trashed.isEmpty { parts.append("Moved \(trashed.count) to the Trash (\(DiskCleaner.format(freed)))") }
+        if !waiting.isEmpty { parts.append("\(waiting.count) waiting until you quit \(waiting.count == 1 ? "its app" : "their apps")") }
+        if !failures.isEmpty { parts.append("\(failures.count) couldn't move") }
+        return parts.isEmpty ? "Nothing moved" : parts.joined(separator: " · ")
+    }
+}
+
+public struct CleanupReport: Codable, Equatable {
+    public var scannedAt: Date
+    public var items: [CleanupItem]
+    public var volumeTotal: Int64?
+    public var volumeFree: Int64?
+    /// Space macOS frees by itself when it needs it (iCloud copies, snapshots).
+    public var purgeable: Int64?
+    public var fullDiskAccess: Bool
+    public var lastResult: CleanupResult?
+    /// The look for big files and duplicates ran out of time, so some folders weren't seen.
+    public var filesStoppedEarly: Bool?
+
+    public init(scannedAt: Date, items: [CleanupItem], volumeTotal: Int64? = nil, volumeFree: Int64? = nil,
+                purgeable: Int64? = nil, fullDiskAccess: Bool, lastResult: CleanupResult? = nil) {
+        self.scannedAt = scannedAt; self.items = items; self.volumeTotal = volumeTotal; self.volumeFree = volumeFree
+        self.purgeable = purgeable; self.fullDiskAccess = fullDiskAccess; self.lastResult = lastResult
+    }
+
+    public func items(_ kind: CleanupKind) -> [CleanupItem] { items.filter { $0.kind == kind } }
+    public func bytes(_ kind: CleanupKind) -> Int64 { items(kind).filter(\.removable).reduce(0) { $0 + $1.bytes } }
+    /// Everything that can go to the Trash.
+    public var reclaimable: Int64 { items.filter(\.removable).reduce(0) { $0 + $1.bytes } }
+    /// What goes without a second look.
+    public var safeItems: [CleanupItem] { items.filter { $0.safety == .safe && $0.removable } }
+    public var safeBytes: Int64 { safeItems.reduce(0) { $0 + $1.bytes } }
+
+    public var summary: String {
+        reclaimable == 0 ? "Nothing to free up" : "\(DiskCleaner.format(reclaimable)) you can free"
+            + (safeBytes > 0 ? ", \(DiskCleaner.format(safeBytes)) of it safe to remove" : "")
+    }
+}
+
+/// Finds what takes space on this Mac and moves what you pick to the Trash. It never deletes
+/// anything, never leaves your home folder, and only moves what a scan listed. Nothing it finds is
+/// synced: it stays on this Mac.
+public struct DiskCleaner {
+    let env: MacSyncEnvironment
+    let runner: CommandRunning
+    var fm = FileManager.default
+
+    /// The thresholds. Tests use small ones.
+    public struct Limits {
+        public var cache: Int64 = 5_000_000
+        public var leftover: Int64 = 1_000_000
+        public var largeFile: Int64 = 500_000_000
+        public var largeDownload: Int64 = 100_000_000
+        public var installer: Int64 = 5_000_000
+        public var duplicate: Int64 = 1_000_000
+        /// A leftover that changed since is still in use by something.
+        public var leftoverQuiet: TimeInterval = 7 * 86_400
+        public var unusedDownload: TimeInterval = 30 * 86_400
+        public var oldInstaller: TimeInterval = 7 * 86_400
+        /// How long the look through your own folders may take.
+        public var fileWalk: TimeInterval = 120
+        public init() {}
+    }
+    public var limits = Limits()
+
+    /// Apps on this Mac, by bundle ID and name. Tests pass their own.
+    var installedApps: () -> [(bundleID: String, name: String)]
+    /// True when Launch Services knows an app with this bundle ID, wherever it is.
+    var appExists: (String) -> Bool = { NSWorkspace.shared.urlForApplication(withBundleIdentifier: $0) != nil }
+    var isRunning: (String) -> Bool = { !NSRunningApplication.runningApplications(withBundleIdentifier: $0).isEmpty }
+    var hasFullDiskAccess: () -> Bool = DiskCleaner.checkFullDiskAccess
+    /// Moves one item to the Trash. Tests move it into a folder of their own.
+    var trash: (URL) throws -> Void = { try FileManager.default.trashItem(at: $0, resultingItemURL: nil) }
+    var now: () -> Date = Date.init
+
+    public init(env: MacSyncEnvironment, runner: CommandRunning) {
+        self.env = env
+        self.runner = runner
+        let folders = [env.applicationsDirectory.path, "/Applications", "/System/Applications",
+                       env.homeDirectory + "/Applications"]
+        installedApps = { DiskCleaner.scanApps(in: folders) }
+    }
+
+    var home: URL { URL(fileURLWithPath: env.homeDirectory) }
+    var library: URL { home.appendingPathComponent("Library") }
+    var stateURL: URL { env.dataDirectory.appendingPathComponent("cleanup.json") }
+    public static let interval: TimeInterval = 24 * 3600
+
+    // MARK: Saved report
+
+    public func lastReport() -> CleanupReport? {
+        (try? Data(contentsOf: stateURL)).flatMap { try? JSONDecoder.iso.decode(CleanupReport.self, from: $0) }
+    }
+
+    public func isDue(now: Date = Date()) -> Bool {
+        guard let last = lastReport()?.scannedAt else { return true }
+        return now.timeIntervalSince(last) > Self.interval
+    }
+
+    private func save(_ report: CleanupReport) {
+        try? fm.createDirectory(at: env.dataDirectory, withIntermediateDirectories: true)
+        try? JSONEncoder.iso.encode(report).write(to: stateURL, options: .atomic)
+    }
+
+    // MARK: Scan
+
+    /// Looks everywhere, saves what it found and returns it. Changes nothing.
+    @discardableResult
+    public func scan(progress: (String) -> Void = { _ in }) -> CleanupReport {
+        let fullAccess = hasFullDiskAccess()
+        let apps = installedApps()
+        progress("Looking at developer files…")
+        var items = developerItems()
+        var taken = Set(items.flatMap(\.paths))
+        progress("Looking for leftovers of deleted apps…")
+        let leftovers = leftoverItems(apps: apps, fullAccess: fullAccess).filter { $0.paths.allSatisfy { !taken.contains($0) } }
+        items += leftovers
+        taken.formUnion(leftovers.flatMap(\.paths))
+        progress("Looking at app caches…")
+        items += cacheItems(apps: apps, fullAccess: fullAccess, taken: taken)
+        progress("Looking for big files and duplicates…")
+        let (large, duplicates, stoppedEarly) = fileItems(progress: progress)
+        items += large + duplicates
+        progress("Looking inside System Data…")
+        items += systemDataItems(fullAccess: fullAccess)
+
+        let volume = try? home.resourceValues(forKeys: [.volumeTotalCapacityKey, .volumeAvailableCapacityKey,
+                                                        .volumeAvailableCapacityForImportantUsageKey])
+        let free = volume?.volumeAvailableCapacity.map(Int64.init)
+        let important = volume?.volumeAvailableCapacityForImportantUsage
+        var report = CleanupReport(scannedAt: now(), items: Self.sorted(items),
+                                   volumeTotal: volume?.volumeTotalCapacity.map(Int64.init), volumeFree: free,
+                                   purgeable: important.flatMap { imp in free.map { max(0, imp - $0) } }, fullDiskAccess: fullAccess)
+        report.filesStoppedEarly = stoppedEarly ? true : nil
+        if let purgeable = report.purgeable, purgeable > 0 {
+            report.items.append(CleanupItem(kind: .systemData, name: "Purgeable space",
+                                            detail: "iCloud copies, caches and snapshots macOS removes by itself when it needs the room.",
+                                            paths: [], bytes: purgeable, safety: .info))
+        }
+        save(report)
+        return report
+    }
+
+    static func sorted(_ items: [CleanupItem]) -> [CleanupItem] {
+        let order = Dictionary(uniqueKeysWithValues: CleanupKind.allCases.enumerated().map { ($1, $0) })
+        return items.sorted { a, b in
+            a.kind != b.kind ? order[a.kind]! < order[b.kind]! : (a.bytes != b.bytes ? a.bytes > b.bytes : a.name < b.name)
+        }
+    }
+
+    // MARK: Developer files
+
+    struct Known {
+        let path: String
+        let name: String
+        let detail: String
+        var safety: CleanupSafety = .safe
+        var bundleID: String? = nil
+    }
+
+    static let developerFolders: [Known] = [
+        Known(path: "Library/Developer/Xcode/DerivedData", name: "Xcode build files",
+              detail: "Xcode builds them again the next time you build.", bundleID: "com.apple.dt.Xcode"),
+        Known(path: "Library/Developer/Xcode/iOS DeviceSupport", name: "iPhone and iPad symbols",
+              detail: "Xcode downloads them again when you connect the device."),
+        Known(path: "Library/Developer/Xcode/watchOS DeviceSupport", name: "Apple Watch symbols",
+              detail: "Xcode downloads them again when you connect the watch."),
+        Known(path: "Library/Developer/Xcode/tvOS DeviceSupport", name: "Apple TV symbols",
+              detail: "Xcode downloads them again when you connect the Apple TV."),
+        Known(path: "Library/Developer/Xcode/visionOS DeviceSupport", name: "Vision Pro symbols",
+              detail: "Xcode downloads them again when you connect the device."),
+        Known(path: "Library/Developer/Xcode/Archives", name: "Xcode archives",
+              detail: "Builds you archived to ship. Keep the ones you may need to read crash reports.", safety: .review),
+        Known(path: "Library/Developer/CoreSimulator/Caches", name: "Simulator caches",
+              detail: "The Simulator makes them again when it starts."),
+        Known(path: "Library/Caches/com.apple.dt.Xcode", name: "Xcode cache",
+              detail: "Xcode makes it again.", bundleID: "com.apple.dt.Xcode"),
+        Known(path: "Library/Caches/Homebrew", name: "Homebrew downloads",
+              detail: "Installers Homebrew kept after installing. It downloads them again if it needs to."),
+        Known(path: ".npm/_cacache", name: "npm cache", detail: "npm downloads packages again when a project needs them."),
+        Known(path: ".cache/uv", name: "uv cache", detail: "uv downloads packages again when a project needs them."),
+        Known(path: "Library/Caches/pip", name: "pip cache", detail: "pip downloads packages again when it needs them."),
+        Known(path: "Library/Caches/Yarn", name: "Yarn cache", detail: "Yarn downloads packages again when a project needs them."),
+        Known(path: "Library/pnpm/store", name: "pnpm store", detail: "pnpm downloads packages again the next time you install."),
+        Known(path: ".bun/install/cache", name: "Bun cache", detail: "Bun downloads packages again when a project needs them."),
+        Known(path: ".gradle/caches", name: "Gradle cache", detail: "Gradle downloads and builds these again."),
+        Known(path: ".cargo/registry/cache", name: "Cargo downloads", detail: "Cargo downloads crates again when a project needs them."),
+        Known(path: "Library/Caches/CocoaPods", name: "CocoaPods cache", detail: "CocoaPods downloads pods again."),
+        Known(path: "Library/Caches/go-build", name: "Go build cache", detail: "Go builds it again."),
+        Known(path: "Library/Caches/JetBrains", name: "JetBrains caches", detail: "JetBrains IDEs index projects again when you open them."),
+        Known(path: "Library/Caches/ms-playwright", name: "Playwright browsers",
+              detail: "Browsers Playwright downloaded for tests. It downloads them again."),
+        Known(path: "Library/Application Support/Code/CachedData", name: "VS Code cache",
+              detail: "VS Code makes it again.", bundleID: "com.microsoft.VSCode"),
+        Known(path: ".cache/huggingface", name: "Hugging Face models",
+              detail: "Models and datasets you downloaded. They download again when a project needs them.", safety: .review),
+    ]
+
+    func developerItems() -> [CleanupItem] {
+        Self.developerFolders.compactMap { known in
+            let url = home.appendingPathComponent(known.path)
+            guard isRealFolder(url) else { return nil }
+            let (bytes, modified) = measure(url)
+            guard bytes >= limits.cache else { return nil }
+            return CleanupItem(kind: .developer, name: known.name, detail: known.detail, paths: [url.path], bytes: bytes,
+                               safety: known.safety, modified: modified, bundleID: known.bundleID)
+        }
+    }
+
+    // MARK: Leftovers
+
+    /// Where apps leave things, in ~/Library. Containers need Full Disk Access: reading another
+    /// app's container without it asks you about each one.
+    static let leftoverPlaces: [(folder: String, needsFullAccess: Bool)] = [
+        ("Application Support", false), ("Caches", false), ("Preferences", false), ("Saved Application State", false),
+        ("HTTPStorages", false), ("WebKit", false), ("Logs", false), ("Containers", true),
+    ]
+
+    /// Folders in Application Support that belong to macOS, or to more than one app.
+    static let systemFolders: Set<String> = [
+        "addressbook", "animoji", "applemediaservices", "callhistorydb", "callhistorytransactions", "cloud docs", "clouddocs",
+        "coreparsec", "crashreporter", "differentialprivacy", "diskimages", "dock", "facetime", "fileprovider", "icdd",
+        "icloud", "knowledge", "mobilesync", "networkserviceproxy", "quick look", "spotlight", "syncservices",
+        "videosubscriptionsd", "accountsd", "homeenergyd", "macsync", "caches", "cache", "logs", "tmp", "temp",
+        "shipit", "default", "com.apple.sharedfilelist", "cloudkit", "familycircle", "geoservices", "siri", "photos",
+        "contextstoreagent", "ahp", "app store", "askpermission", "backgroundtaskmanagement", "callservices", "identityservices",
+        "mail", "messages", "safari", "music", "tv", "podcasts", "books", "notes", "freeform", "weather", "maps", "stocks",
+    ]
+
+    static func isBundleID(_ name: String) -> Bool {
+        let parts = name.split(separator: ".", omittingEmptySubsequences: false)
+        guard parts.count >= 3, parts.allSatisfy({ !$0.isEmpty }) else { return false }
+        return name.allSatisfy { $0.isLetter || $0.isNumber || $0 == "." || $0 == "-" || $0 == "_" }
+    }
+
+    /// The bundle ID a file or folder in ~/Library stands for: "com.spotify.client.plist" and
+    /// "com.spotify.client.savedState" are "com.spotify.client".
+    static func bundleID(fromEntry name: String) -> String? {
+        var base = name
+        for suffix in [".plist", ".savedState", ".binarycookies"] where base.hasSuffix(suffix) { base = String(base.dropLast(suffix.count)) }
+        return isBundleID(base) ? base : nil
+    }
+
+    static func letters(_ text: String) -> String { text.lowercased().filter { $0.isLetter || $0.isNumber } }
+
+    func isInstalled(bundleID: String, apps: [(bundleID: String, name: String)]) -> Bool {
+        let id = bundleID.lowercased()
+        if id.hasPrefix("com.apple.") || id.hasPrefix("group.") || id == "com.onlymehdi.macsync" { return true }
+        for app in apps {
+            let installed = app.bundleID.lowercased()
+            if installed == id || id.hasPrefix(installed + ".") || installed.hasPrefix(id + ".") { return true }
+        }
+        return appExists(bundleID) || isRunning(bundleID)
+    }
+
+    func isInstalled(folderName: String, apps: [(bundleID: String, name: String)]) -> Bool {
+        let key = Self.letters(folderName)
+        guard key.count >= 3, !Self.systemFolders.contains(folderName.lowercased()) else { return true }
+        for app in apps {
+            let name = Self.letters(app.name), id = Self.letters(app.bundleID)
+            if name.contains(key) || key.contains(name) || id.contains(key) { return true }
+        }
+        // A command-line tool keeps its things here too.
+        let lower = folderName.lowercased()
+        return ["/opt/homebrew/bin/", "/usr/local/bin/", env.homeDirectory + "/.local/bin/"]
+            .contains { fm.fileExists(atPath: $0 + lower) }
+    }
+
+    func leftoverItems(apps: [(bundleID: String, name: String)], fullAccess: Bool) -> [CleanupItem] {
+        // One item per app, however many places it left things in.
+        var found: [String: (name: String, bundleID: String?, paths: [String])] = [:]
+        for place in Self.leftoverPlaces where fullAccess || !place.needsFullAccess {
+            let folder = library.appendingPathComponent(place.folder)
+            for entry in (try? fm.contentsOfDirectory(atPath: folder.path)) ?? [] where !entry.hasPrefix(".") {
+                let path = folder.appendingPathComponent(entry).path
+                if let id = Self.bundleID(fromEntry: entry) {
+                    guard !isInstalled(bundleID: id, apps: apps) else { continue }
+                    let key = id.lowercased()
+                    found[key, default: (name: Self.guessName(id), bundleID: id, paths: [])].paths.append(path)
+                } else if place.folder == "Application Support" {
+                    guard isRealFolder(URL(fileURLWithPath: path)), !isInstalled(folderName: entry, apps: apps) else { continue }
+                    found["name:" + entry.lowercased(), default: (name: entry, bundleID: nil, paths: [])].paths.append(path)
+                }
+            }
+        }
+        // A folder named for an app and one named for its bundle ID are the same app.
+        for (key, value) in found where key.hasPrefix("name:") {
+            let name = Self.letters(value.name)
+            if let match = found.first(where: { !$0.key.hasPrefix("name:") && Self.letters($0.value.name) == name }) {
+                found[match.key]?.paths += value.paths
+                found[key] = nil
+            }
+        }
+        return found.values.compactMap { entry in
+            var bytes: Int64 = 0
+            var modified: Date?
+            for path in entry.paths {
+                let measured = measure(URL(fileURLWithPath: path))
+                bytes += measured.bytes
+                if let date = measured.modified, date > (modified ?? .distantPast) { modified = date }
+            }
+            // Something still writes there, so it isn't left over.
+            if let modified, now().timeIntervalSince(modified) < limits.leftoverQuiet { return nil }
+            guard bytes >= limits.leftover else { return nil }
+            let places = entry.paths.count == 1 ? "1 place" : "\(entry.paths.count) places"
+            let when = modified.map { ", last changed \(Self.relative($0, now: now()))" } ?? ""
+            return CleanupItem(kind: .leftover, name: entry.name,
+                               detail: "\(entry.name) isn't on this Mac. It left data in \(places)\(when).",
+                               paths: entry.paths.sorted(), bytes: bytes, safety: .review, modified: modified, bundleID: entry.bundleID)
+        }
+    }
+
+    /// "com.spotify.client" → "Spotify". A good enough name for an app that's gone.
+    static func guessName(_ bundleID: String) -> String {
+        let parts = bundleID.split(separator: ".").map(String.init)
+        let skip: Set<String> = ["com", "org", "net", "io", "app", "co", "dev", "ai", "client", "mac", "macos", "osx", "desktop", "helper"]
+        let word = parts.dropFirst().first { !skip.contains($0.lowercased()) } ?? parts.last ?? bundleID
+        return word.prefix(1).uppercased() + word.dropFirst()
+    }
+
+    // MARK: Caches
+
+    func cacheItems(apps: [(bundleID: String, name: String)], fullAccess: Bool, taken: Set<String>) -> [CleanupItem] {
+        let names = Dictionary(apps.map { ($0.bundleID.lowercased(), $0.name) }, uniquingKeysWith: { a, _ in a })
+        var items: [CleanupItem] = []
+        let caches = library.appendingPathComponent("Caches")
+        for entry in (try? fm.contentsOfDirectory(atPath: caches.path)) ?? [] where !entry.hasPrefix(".") {
+            let url = caches.appendingPathComponent(entry)
+            let lower = entry.lowercased()
+            guard !taken.contains(url.path), !lower.hasPrefix("com.apple."), !Self.systemFolders.contains(lower),
+                  lower != "com.onlymehdi.macsync", isRealFolder(url) else { continue }
+            // Developer folders that live in Caches are listed with the developer files.
+            guard !Self.developerFolders.contains(where: { home.appendingPathComponent($0.path).path.hasPrefix(url.path) }) else { continue }
+            let (bytes, modified) = measure(url)
+            guard bytes >= limits.cache else { continue }
+            let id = Self.isBundleID(entry) ? entry : nil
+            let name = id.flatMap { names[$0.lowercased()] } ?? (id.map(Self.guessName) ?? entry)
+            items.append(CleanupItem(kind: .cache, name: name, detail: "\(name) makes these again when it needs them.",
+                                     paths: [url.path], bytes: bytes, safety: .safe, modified: modified, bundleID: id))
+        }
+        // Logs as one item, without what's already listed as an app's leftovers.
+        let logs = library.appendingPathComponent("Logs")
+        let logPaths = ((try? fm.contentsOfDirectory(atPath: logs.path)) ?? []).filter { !$0.hasPrefix(".") }
+            .map { logs.appendingPathComponent($0).path }.filter { !taken.contains($0) }.sorted()
+        var logBytes: Int64 = 0
+        var logModified: Date?
+        for path in logPaths {
+            let measured = measure(URL(fileURLWithPath: path))
+            logBytes += measured.bytes
+            if let date = measured.modified, date > (logModified ?? .distantPast) { logModified = date }
+        }
+        if logBytes >= limits.cache {
+            items.append(CleanupItem(kind: .cache, name: "App logs", detail: "Records apps keep of what they did. They start new ones.",
+                                     paths: logPaths, bytes: logBytes, safety: .safe, modified: logModified))
+        }
+        if fullAccess {
+            let mail = library.appendingPathComponent("Containers/com.apple.mail/Data/Library/Mail Downloads")
+            let (bytes, modified) = measure(mail)
+            if bytes >= limits.cache {
+                items.append(CleanupItem(kind: .cache, name: "Mail attachments you opened",
+                                         detail: "Copies Mail saved when you opened attachments. The attachments stay in your mail.",
+                                         paths: [mail.path], bytes: bytes, safety: .safe, modified: modified, bundleID: "com.apple.mail"))
+            }
+        }
+        return items.filter { !$0.paths.isEmpty }
+    }
+
+    // MARK: Big files and duplicates
+
+    static let fileFolders = ["Downloads", "Desktop", "Documents", "Movies", "Pictures", "Music"]
+    /// Folders that are a project's own, or a library an app manages.
+    static let skippedFolders: Set<String> = ["node_modules", "Pods", ".build", "DerivedData", "venv", ".venv", "Music", "Photos Library.photoslibrary"]
+    static let installerExtensions: Set<String> = ["dmg", "pkg", "zip", "iso", "xip", "mpkg"]
+
+    struct FileInfo {
+        let url: URL
+        let size: Int64
+        let modified: Date?
+        let used: Date?
+        let created: Date?
+        let inICloud: Bool
+    }
+
+    /// A folder with one of these in it is a code project: its files belong to the project.
+    static let projectMarkers = [".git", "package.json", "Package.swift", "Cargo.toml", "pyproject.toml", "go.mod",
+                                 "build.gradle", "Gemfile", "Podfile", "composer.json", "requirements.txt"]
+
+    func isProject(_ url: URL) -> Bool {
+        Self.projectMarkers.contains { fm.fileExists(atPath: url.appendingPathComponent($0).path) }
+            || url.pathExtension == "xcodeproj" || url.pathExtension == "xcworkspace"
+    }
+
+    func fileItems(progress: (String) -> Void) -> (large: [CleanupItem], duplicates: [CleanupItem], stoppedEarly: Bool) {
+        // Only what every entry needs is read up front; the rest only for files big enough to matter.
+        let walkKeys: [URLResourceKey] = [.isRegularFileKey, .isDirectoryKey, .totalFileAllocatedSizeKey, .isSymbolicLinkKey]
+        let detailKeys: Set<URLResourceKey> = [.contentModificationDateKey, .contentAccessDateKey, .creationDateKey,
+                                               .isUbiquitousItemKey, .ubiquitousItemDownloadingStatusKey]
+        let smallest = min(limits.duplicate, limits.installer)
+        let deadline = now().addingTimeInterval(limits.fileWalk)
+        var stoppedEarly = false
+        var large: [CleanupItem] = []
+        var bySize: [Int64: [FileInfo]] = [:]
+        walking: for folder in Self.fileFolders {
+            let root = home.appendingPathComponent(folder)
+            // Music is the Music app's library. Pictures only for duplicates; the Photos library is skipped.
+            guard folder != "Music", isRealFolder(root),
+                  let walker = fm.enumerator(at: root, includingPropertiesForKeys: walkKeys,
+                                             options: [.skipsHiddenFiles, .skipsPackageDescendants], errorHandler: { _, _ in true })
+            else { continue }
+            var seen = 0
+            for case let url as URL in walker {
+                seen += 1
+                if seen % 2000 == 0, now() > deadline { stoppedEarly = true; break walking }
+                guard let v = try? url.resourceValues(forKeys: Set(walkKeys)), v.isSymbolicLink != true else { continue }
+                if v.isDirectory == true {
+                    if Self.skippedFolders.contains(url.lastPathComponent) || isProject(url) { walker.skipDescendants() }
+                    continue
+                }
+                let size = Int64(v.totalFileAllocatedSize ?? 0)
+                guard v.isRegularFile == true, size >= smallest,
+                      let d = try? url.resourceValues(forKeys: detailKeys) else { continue }
+                let inICloud = d.isUbiquitousItem == true
+                // In iCloud and not downloaded: it takes no space here.
+                if inICloud, d.ubiquitousItemDownloadingStatus != .current { continue }
+                let info = FileInfo(url: url, size: size, modified: d.contentModificationDate, used: d.contentAccessDate,
+                                    created: d.creationDate, inICloud: inICloud)
+                if folder != "Pictures", let item = largeItem(info, inDownloads: folder == "Downloads") { large.append(item) }
+                if info.size >= limits.duplicate { bySize[info.size, default: []].append(info) }
+            }
+        }
+        progress("Comparing files that might be the same…")
+        let flagged = Set(large.flatMap(\.paths))
+        let duplicates = duplicateItems(bySize).filter { item in item.paths.allSatisfy { !flagged.contains($0) } }
+        return (large, duplicates, stoppedEarly)
+    }
+
+    func largeItem(_ file: FileInfo, inDownloads: Bool) -> CleanupItem? {
+        let lastUsed = [file.modified, file.used].compactMap { $0 }.max()
+        let idle = lastUsed.map { now().timeIntervalSince($0) } ?? .infinity
+        let ext = file.url.pathExtension.lowercased()
+        let detail: String
+        if inDownloads, Self.installerExtensions.contains(ext), file.size >= limits.installer, idle >= limits.oldInstaller {
+            detail = ext == "zip" ? "An archive you downloaded. Whatever was in it is probably unpacked already."
+                : "An installer you downloaded. You can download it again if you need it."
+        } else if file.size >= limits.largeFile || (inDownloads && file.size >= limits.largeDownload && idle >= limits.unusedDownload) {
+            detail = "A big file" + (lastUsed.map { ", last opened or changed \(Self.relative($0, now: now()))" } ?? "") + "."
+        } else {
+            return nil
+        }
+        let place = file.url.deletingLastPathComponent().path.replacingOccurrences(of: env.homeDirectory, with: "~")
+        return CleanupItem(kind: .largeFile, name: file.url.lastPathComponent,
+                           detail: detail + " In \(place)." + (file.inICloud ? " It's in iCloud Drive, so it goes from every device." : ""),
+                           paths: [file.url.path], bytes: file.size, safety: .review, modified: lastUsed, inICloud: file.inICloud)
+    }
+
+    func duplicateItems(_ bySize: [Int64: [FileInfo]]) -> [CleanupItem] {
+        var items: [CleanupItem] = []
+        for (size, files) in bySize where files.count > 1 {
+            // Hard links are one file under two names: removing one frees nothing.
+            var seen = Set<Int>()
+            let distinct = files.filter { file in
+                guard let inode = (try? fm.attributesOfItem(atPath: file.url.path))?[.systemFileNumber] as? Int else { return true }
+                return seen.insert(inode).inserted
+            }
+            guard distinct.count > 1 else { continue }
+            // A cheap look at the start first, then the whole file only for those that match.
+            let byHead = Dictionary(grouping: distinct) { Self.hash($0.url, limit: 65_536) ?? UUID().uuidString }
+            for group in byHead.values where group.count > 1 {
+                let byWhole = Dictionary(grouping: group) { Self.hash($0.url, limit: nil) ?? UUID().uuidString }
+                for copies in byWhole.values where copies.count > 1 {
+                    let keep = Self.keeper(copies, downloads: home.appendingPathComponent("Downloads").path)
+                    let extra = copies.filter { $0.url != keep.url }
+                    let kept = keep.url.path.replacingOccurrences(of: env.homeDirectory, with: "~")
+                    items.append(CleanupItem(kind: .duplicate, name: keep.url.lastPathComponent,
+                                             detail: "\(copies.count) copies. The one in \(kept) stays.",
+                                             paths: extra.map(\.url.path).sorted(), bytes: size * Int64(extra.count), safety: .review,
+                                             modified: copies.compactMap(\.modified).max(), keeps: keep.url.path,
+                                             inICloud: extra.contains(where: \.inICloud) ? true : nil))
+                }
+            }
+        }
+        return items
+    }
+
+    /// The copy that stays: one outside Downloads, then the oldest, then the shortest path.
+    static func keeper(_ copies: [FileInfo], downloads: String) -> FileInfo {
+        copies.min { a, b in
+            let aDown = a.url.path.hasPrefix(downloads + "/"), bDown = b.url.path.hasPrefix(downloads + "/")
+            if aDown != bDown { return !aDown }
+            let aDate = a.created ?? a.modified ?? .distantFuture, bDate = b.created ?? b.modified ?? .distantFuture
+            if aDate != bDate { return aDate < bDate }
+            return a.url.path.count != b.url.path.count ? a.url.path.count < b.url.path.count : a.url.path < b.url.path
+        }!
+    }
+
+    static func hash(_ url: URL, limit: Int?) -> String? {
+        guard let handle = try? FileHandle(forReadingFrom: url) else { return nil }
+        defer { try? handle.close() }
+        var hasher = SHA256()
+        var left = limit ?? Int.max
+        while left > 0 {
+            let chunk = autoreleasepool { (try? handle.read(upToCount: min(1_048_576, left))) ?? Data() }
+            if chunk.isEmpty { break }
+            hasher.update(data: chunk)
+            left -= chunk.count
+        }
+        return hasher.finalize().map { String(format: "%02x", $0) }.joined()
+    }
+
+    // MARK: System Data
+
+    func systemDataItems(fullAccess: Bool) -> [CleanupItem] {
+        var items: [CleanupItem] = []
+        if fullAccess {
+            let backups = library.appendingPathComponent("Application Support/MobileSync/Backup")
+            for entry in (try? fm.contentsOfDirectory(atPath: backups.path)) ?? [] where !entry.hasPrefix(".") {
+                let url = backups.appendingPathComponent(entry)
+                guard isRealFolder(url) else { continue }
+                let info = NSDictionary(contentsOf: url.appendingPathComponent("Info.plist"))
+                let device = info?["Device Name"] as? String ?? "A device"
+                let date = info?["Last Backup Date"] as? Date
+                let (bytes, modified) = measure(url)
+                guard bytes > 0 else { continue }
+                items.append(CleanupItem(kind: .systemData, name: "Backup of \(device)",
+                                         detail: "An iPhone or iPad backup" + ((date ?? modified).map { " from \(Self.relative($0, now: now()))" } ?? "")
+                                            + ". Keep the newest backup of a device you still use.",
+                                         paths: [url.path], bytes: bytes, safety: .review, modified: date ?? modified))
+            }
+            let attachments = library.appendingPathComponent("Messages/Attachments")
+            let (bytes, _) = measure(attachments)
+            if bytes >= limits.cache {
+                items.append(CleanupItem(kind: .systemData, name: "Messages attachments",
+                                         detail: "Photos and files from your conversations. Remove them in Messages, or have it keep messages for less time.",
+                                         paths: [], bytes: bytes, safety: .info, id: "messages-attachments"))
+            }
+            let docker = library.appendingPathComponent("Containers/com.docker.docker/Data/vms/0/data/Docker.raw")
+            if let size = (try? docker.resourceValues(forKeys: [.totalFileAllocatedSizeKey]))?.totalFileAllocatedSize, size > 0 {
+                items.append(CleanupItem(kind: .systemData, name: "Docker's disk",
+                                         detail: "Where Docker keeps images and containers. Make it smaller in Docker Desktop, under Resources.",
+                                         paths: [], bytes: Int64(size), safety: .info, id: "docker-disk"))
+            }
+        }
+        let trashFolder = home.appendingPathComponent(".Trash")
+        let (trashBytes, _) = measure(trashFolder)
+        if trashBytes > 0 {
+            items.append(CleanupItem(kind: .systemData, name: "The Trash",
+                                     detail: "Still takes space until you empty it in Finder.",
+                                     paths: [], bytes: trashBytes, safety: .info, id: "trash"))
+        }
+        let snapshots = runner.run("/usr/bin/tmutil", ["listlocalsnapshots", "/"], input: nil, environment: [:])
+        let count = InventoryReader.lines(snapshots.output).filter { $0.contains("com.apple.TimeMachine.") }.count
+        if snapshots.status == 0, count > 0 {
+            items.append(CleanupItem(kind: .systemData, name: "\(count) Time Machine snapshot\(count == 1 ? "" : "s")",
+                                     detail: "Copies Time Machine keeps on this Mac between backups. macOS removes them by itself when space runs low.",
+                                     paths: [], bytes: 0, safety: .info, id: "snapshots"))
+        }
+        return items
+    }
+
+    // MARK: Moving to the Trash
+
+    /// The folders themselves never go, only what's in them.
+    var protectedPaths: Set<String> {
+        let h = env.homeDirectory
+        var set: Set<String> = [h, h + "/Library", h + "/Library/Caches", h + "/Library/Application Support", h + "/Library/Containers",
+                                h + "/Library/Preferences", h + "/Library/Logs", h + "/Library/Mobile Documents", h + "/Library/CloudStorage",
+                                h + "/.Trash", env.dataDirectory.path, env.syncDirectory.path]
+        for folder in Self.fileFolders { set.insert(h + "/" + folder) }
+        return set
+    }
+
+    /// Nil when it's fine to move, else why not.
+    func refusal(_ path: String) -> String? {
+        let standard = URL(fileURLWithPath: path).standardizedFileURL.path
+        if standard != path || path.contains("/../") { return "the path isn't plain" }
+        guard path.hasPrefix(env.homeDirectory + "/") else { return "it's outside your home folder" }
+        if protectedPaths.contains(path) { return "MacSync never moves that folder" }
+        for kept in [env.dataDirectory.path, env.syncDirectory.path, env.homeDirectory + "/Library/Mobile Documents"]
+            where path.hasPrefix(kept + "/") { return "MacSync never moves that folder" }
+        guard fm.fileExists(atPath: path) || (try? fm.destinationOfSymbolicLink(atPath: path)) != nil else { return "it's gone already" }
+        return nil
+    }
+
+    /// Moves these to the Trash, where you can put them back. Only items from the last scan move;
+    /// one whose app is open waits until you quit it.
+    @discardableResult
+    public func moveToTrash(_ items: [CleanupItem], progress: (String) -> Void = { _ in }) -> CleanupResult {
+        var result = CleanupResult(finishedAt: now())
+        let report = lastReport()
+        let scanned = Dictionary((report?.items ?? []).map { ($0.id, $0) }, uniquingKeysWith: { a, _ in a })
+        for asked in items {
+            // What the scan found, not what the caller says: paths can't be slipped in.
+            guard let item = scanned[asked.id], item.removable else {
+                result.failures.append("\(asked.name): not in the last scan. Scan again first.")
+                continue
+            }
+            if let id = item.bundleID, isRunning(id) { result.waiting.append(item); continue }
+            progress("Moving \(item.name) to the Trash…")
+            var problems: [String] = []
+            var moved = 0
+            for path in item.paths {
+                if let why = refusal(path) {
+                    if why != "it's gone already" { problems.append(why) }
+                    continue
+                }
+                do { try trash(URL(fileURLWithPath: path)); moved += 1 } catch {
+                    problems.append((error as NSError).code == NSFileWriteNoPermissionError
+                                    ? "macOS didn't allow it. Give MacSync Full Disk Access and try again."
+                                    : error.localizedDescription)
+                }
+            }
+            if problems.isEmpty { result.trashed.append(item) }
+            else { result.failures.append("\(item.name): \(problems.first!)" + (moved > 0 ? " (\(moved) of \(item.paths.count) moved)" : "")) }
+        }
+        if var report {
+            let gone = Set(result.trashed.map(\.id))
+            report.items.removeAll { gone.contains($0.id) }
+            report.lastResult = result
+            if let free = report.volumeFree { report.volumeFree = free + result.freed }
+            save(report)
+        }
+        return result
+    }
+
+    // MARK: Helpers
+
+    func isRealFolder(_ url: URL) -> Bool {
+        guard let v = try? url.resourceValues(forKeys: [.isDirectoryKey, .isSymbolicLinkKey]) else { return false }
+        return v.isDirectory == true && v.isSymbolicLink != true
+    }
+
+    /// Space it takes on disk, and when anything in it last changed.
+    func measure(_ url: URL) -> (bytes: Int64, modified: Date?) {
+        let keys: [URLResourceKey] = [.totalFileAllocatedSizeKey, .fileAllocatedSizeKey, .contentModificationDateKey, .isSymbolicLinkKey, .isDirectoryKey]
+        guard let top = try? url.resourceValues(forKeys: Set(keys)), top.isSymbolicLink != true else { return (0, nil) }
+        var bytes = Int64(top.totalFileAllocatedSize ?? top.fileAllocatedSize ?? 0)
+        var modified = top.contentModificationDate
+        guard top.isDirectory == true,
+              let walker = fm.enumerator(at: url, includingPropertiesForKeys: keys, options: [], errorHandler: { _, _ in true })
+        else { return (bytes, modified) }
+        for case let child as URL in walker {
+            guard let v = try? child.resourceValues(forKeys: Set(keys)) else { continue }
+            bytes += Int64(v.totalFileAllocatedSize ?? v.fileAllocatedSize ?? 0)
+            if let date = v.contentModificationDate, date > (modified ?? .distantPast) { modified = date }
+        }
+        return (bytes, modified)
+    }
+
+    static func scanApps(in folders: [String]) -> [(bundleID: String, name: String)] {
+        var apps: [(bundleID: String, name: String)] = []
+        var seen = Set<String>()
+        func add(_ path: String) {
+            guard let plist = NSDictionary(contentsOfFile: path + "/Contents/Info.plist"),
+                  let id = plist["CFBundleIdentifier"] as? String, seen.insert(id.lowercased()).inserted else { return }
+            let name = plist["CFBundleDisplayName"] as? String ?? plist["CFBundleName"] as? String
+                ?? URL(fileURLWithPath: path).deletingPathExtension().lastPathComponent
+            apps.append((id, name))
+        }
+        for folder in Set(folders) {
+            for entry in (try? FileManager.default.contentsOfDirectory(atPath: folder)) ?? [] {
+                let path = folder + "/" + entry
+                if entry.hasSuffix(".app") { add(path); continue }
+                // One folder down: Utilities, and suites like "Adobe Photoshop 2026".
+                for inner in (try? FileManager.default.contentsOfDirectory(atPath: path)) ?? [] where inner.hasSuffix(".app") {
+                    add(path + "/" + inner)
+                }
+            }
+        }
+        return apps
+    }
+
+    /// Without Full Disk Access, macOS won't let anything read Safari's folder.
+    static func checkFullDiskAccess() -> Bool {
+        let probe = NSHomeDirectory() + "/Library/Safari"
+        return (try? FileManager.default.contentsOfDirectory(atPath: probe)) != nil
+    }
+
+    public static func format(_ bytes: Int64) -> String {
+        ByteCountFormatter.string(fromByteCount: bytes, countStyle: .file)
+    }
+
+    static func relative(_ date: Date, now: Date) -> String {
+        let formatter = RelativeDateTimeFormatter()
+        formatter.unitsStyle = .full
+        return formatter.localizedString(for: date, relativeTo: now)
+    }
+
+    static func shortID(_ text: String) -> String { String(Hashing.sha256(Data(text.utf8)).prefix(12)) }
+}

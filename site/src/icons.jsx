@@ -31,6 +31,7 @@ const paths = {
   shield: <><path d="M12 3 5 6v5c0 4.5 3 8.5 7 10 4-1.5 7-5.5 7-10V6l-7-3Z" /><path d="M9 12l2 2 4-4" /></>,
   lock: <><rect x="5" y="10" width="14" height="10" rx="2.5" /><path d="M8 10V7a4 4 0 0 1 8 0v3" /></>,
   raycast: <><path d="M5 12 12 5l7 7-7 7-7-7Z" /><path d="M9 12h6" /></>,
+  disk: <><rect x="3" y="13" width="18" height="7" rx="2.5" /><path d="M5 13l2.2-7.2A2 2 0 0 1 9.1 4.4h5.8a2 2 0 0 1 1.9 1.4L19 13" /><circle cx="16.5" cy="16.5" r=".8" fill="currentColor" /><path d="M7 16.5h5" /></>,
   sync: <><path d="M20 8a8 8 0 0 0-14.5-2M4 4v4h4" /><path d="M4 16a8 8 0 0 0 14.5 2M20 20v-4h-4" /></>,
 };
 
