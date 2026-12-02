@@ -343,9 +343,6 @@ function FreeUpSpace() {
           </ul>
         </Glass>
       </div>
-      <Glass className="card space-shot">
-        <Shot name="section-disk" alt="Free Up Space in the MacSync sync window." />
-      </Glass>
     </Section>
   );
 }

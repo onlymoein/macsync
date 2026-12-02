@@ -364,5 +364,3 @@ main, .footer { max-width: 1180px; margin: 0 auto; padding: 0 20px; }
 .space-name strong { font-size: 15px; font-weight: 600; }
 .space-name .muted { font-size: 12.5px; }
 .space-size { font-size: 14px; font-variant-numeric: tabular-nums; color: var(--muted); }
-.space-shot { margin-top: 28px; padding: 14px; }
-.space-shot .shot img { width: 100%; height: auto; border-radius: 12px; }
