@@ -19,6 +19,7 @@ export const brew = "brew tap onlymoein/tap\nbrew trust onlymoein/tap\nbrew inst
 
 export const nav = [
   { id: "features", label: "Features" },
+  { id: "space", label: "Free up space" },
   { id: "options", label: "Options" },
   { id: "inside", label: "Inside" },
   { id: "ai", label: "AI apps" },
@@ -171,6 +172,25 @@ export const sections = [
   { id: "history", label: "History", shot: "history", title: "History",
     text: "A restore point for every Apply.",
     points: ["This Mac's Dock and settings saved first", "Restore any point, not just the last", "The last 20 are kept"] },
+];
+
+export const spacePoints = [
+  "Caches and developer files: Xcode, Homebrew, npm, uv, Gradle, Cargo",
+  "Leftovers of apps you deleted, grouped by app",
+  "Big files you haven't opened in months, old installers, exact duplicates",
+  "What's inside System Data: iPhone backups, Messages attachments, snapshots",
+  "Only what makes itself again is ticked for you",
+  "Everything goes to the Trash, so nothing is gone for good",
+];
+
+// The demo in the Free Up Space section: made-up items, sizes in GB.
+export const spaceDemo = [
+  { kind: "Developer", name: "Xcode build files", gb: 18.4, color: "#32d74b", safe: true },
+  { kind: "Caches", name: "App caches and logs", gb: 6.2, color: "#0a84ff", safe: true },
+  { kind: "Developer", name: "Homebrew and npm downloads", gb: 4.1, color: "#30b0c7", safe: true },
+  { kind: "Leftover", name: "Apps you deleted (7)", gb: 3.3, color: "#ff9f0a", safe: false },
+  { kind: "Big file", name: "Old installers in Downloads", gb: 9.7, color: "#bf5af2", safe: false },
+  { kind: "Duplicate", name: "Exact copies (23 files)", gb: 2.6, color: "#ff375f", safe: false },
 ];
 
 export const homebrewPoints = [

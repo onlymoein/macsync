@@ -160,6 +160,9 @@ function Hero() {
         <a className="pill-link" href={version ? c.releaseNotes(version) : c.links.changelog}>
           <Glass className="pill"><span className="pill-dot" />{version ? `MacSync ${version} is out: see what's new` : "See what's new"} <span aria-hidden="true">→</span></Glass>
         </a>
+        <a className="pill-link pill-new" href="#space">
+          <Glass className="pill"><span className="pill-tag">New</span>Free Up Space: get back gigabytes, safely <span aria-hidden="true">→</span></Glass>
+        </a>
         <h1>Every Mac,<br /><span className="grad">set up the same.</span></h1>
         <p className="hero-lead">
           MacSync is a free app that syncs your Macs: one Dock, the same apps, the same settings, files and AI setup on every Mac you use.
@@ -285,6 +288,63 @@ function Inside() {
         <div className={`inside-shot ${section.shot === "menu" ? "is-menu" : ""}`}>
           <Shot key={shot} name={shot} alt={`${section.title} in MacSync.`} />
         </div>
+      </Glass>
+    </Section>
+  );
+}
+
+// MARK: Free Up Space
+
+function FreeUpSpace() {
+  const items = c.spaceDemo;
+  const [ticked, setTicked] = useState(() => new Set(items.filter((i) => i.safe).map((i) => i.name)));
+  const [gone, setGone] = useState(new Set());
+  const total = 245, used = 212;
+  const left = items.filter((i) => !gone.has(i.name));
+  const picked = left.filter((i) => ticked.has(i.name));
+  const pickedGB = picked.reduce((a, i) => a + i.gb, 0);
+  const freedGB = items.filter((i) => gone.has(i.name)).reduce((a, i) => a + i.gb, 0);
+  const toggle = (name) => setTicked((t) => { const n = new Set(t); n.has(name) ? n.delete(name) : n.add(name); return n; });
+  const fmt = (gb) => `${gb.toFixed(1)} GB`;
+  return (
+    <Section id="space" eyebrow="New in 1.1 · Free Up Space" title="Find what fills your Mac, and get it back"
+      lead="MacSync shows what takes room on your disk, each thing explained in plain words, and moves what you don't need to the Trash. Nothing is deleted, and nothing about it leaves your Mac.">
+      <div className="split">
+        <Checks items={c.spacePoints} />
+        <Glass className="card demo">
+          <div className="demo-head">
+            <Tile icon="disk" color="#34c759" size={38} />
+            <div>
+              <strong>{fmt(total - used + freedGB)} free of {total} GB</strong>
+              <span className="muted">{freedGB ? `${fmt(freedGB)} moved to the Trash` : `${fmt(left.reduce((a, i) => a + i.gb, 0))} you could get back`}</span>
+            </div>
+            {left.length === 0 || (!picked.length && freedGB)
+              ? <Button size="small" onClick={() => { setGone(new Set()); setTicked(new Set(items.filter((i) => i.safe).map((i) => i.name))); }}>Again</Button>
+              : <Button size="small" variant="filled" disabled={!picked.length} onClick={() => setGone((g) => new Set([...g, ...picked.map((i) => i.name)]))}>
+                  Move {fmt(pickedGB)} to Trash
+                </Button>}
+          </div>
+          <div className="diskbar" role="img" aria-label="Disk use by kind">
+            <span style={{ flex: used - items.reduce((a, i) => a + i.gb, 0), background: "var(--muted)" , opacity: .35 }} />
+            {items.map((i) => <span key={i.name} className={gone.has(i.name) ? "is-gone" : ""} style={{ flex: gone.has(i.name) ? 0.0001 : i.gb, background: i.color }} />)}
+            <span style={{ flex: total - used + freedGB, background: "transparent" }} />
+          </div>
+          <ul className="space-list">
+            {items.map((i) => (
+              <li key={i.name} className={gone.has(i.name) ? "is-gone" : ""}>
+                <label>
+                  <input type="checkbox" checked={!gone.has(i.name) && ticked.has(i.name)} disabled={gone.has(i.name)} onChange={() => toggle(i.name)} />
+                  <span className="swatch" style={{ background: i.color }} />
+                  <span className="space-name"><strong>{i.name}</strong><span className="muted">{i.kind}{i.safe ? " · makes itself again" : " · look first"}</span></span>
+                  <span className="space-size">{gone.has(i.name) ? "In the Trash" : fmt(i.gb)}</span>
+                </label>
+              </li>
+            ))}
+          </ul>
+        </Glass>
+      </div>
+      <Glass className="card space-shot">
+        <Shot name="section-disk" alt="Free Up Space in the MacSync sync window." />
       </Glass>
     </Section>
   );
@@ -712,6 +772,7 @@ export default function App() {
       <main>
         <Hero />
         <Features />
+        <FreeUpSpace />
         <Options />
         <Inside />
         <Homebrew />
