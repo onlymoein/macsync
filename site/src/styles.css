@@ -164,8 +164,8 @@ main, .footer { max-width: 1180px; margin: 0 auto; padding: 0 20px; }
 .option-list { list-style: none; margin: 16px 0 0; padding: 0; }
 .option-list li { display: flex; align-items: center; justify-content: space-between; gap: 16px; padding: 12px 0; border-top: 1px solid var(--line); }
 .option-list li:first-child { border-top: 0; }
-.option-list strong { display: block; font-size: 15px; font-weight: 600; }
-.option-list span { display: block; font-size: 13.5px; color: var(--muted); line-height: 1.4; margin-top: 2px; }
+.option-list li > div > strong { display: block; font-size: 15px; font-weight: 600; }
+.option-list li > div > span { display: block; font-size: 13.5px; color: var(--muted); line-height: 1.4; margin-top: 2px; }
 .option-list.compact li { padding: 9px 0; }
 .option-order { flex-direction: column; align-items: stretch !important; }
 .row-actions { list-style: none; margin: 16px 0 0; padding: 0; display: grid; gap: 16px; }
