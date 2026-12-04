@@ -95,7 +95,8 @@ struct DiskPanel: View {
         if let free = report.volumeFree, let total = report.volumeTotal {
             parts.append("\(DiskCleaner.format(free)) free of \(DiskCleaner.format(total))")
         }
-        parts.append(report.summary)
+        let freeable = model.freeableDiskBytes
+        parts.append(freeable == 0 ? "Nothing to free up" : "Up to \(DiskCleaner.format(freeable)) to free")
         parts.append(Date().timeIntervalSince(report.scannedAt) < 60 ? "scanned just now" : "scanned \(report.scannedAt.formatted(.relative(presentation: .named)))")
         return parts.joined(separator: " · ")
     }
@@ -301,7 +302,7 @@ struct DiskMenuRow: View {
             }
             Spacer(minLength: 6)
             if model.scanningDisk || !model.trashingDisk.isEmpty { ProgressView().controlSize(.small) }
-            else if (model.cleanupReport?.reclaimable ?? 0) > 0 {
+            else if model.freeableDiskBytes > 0 {
                 Button("Free Up") { open() }.buttonStyle(.borderless).font(.caption.weight(.semibold)).foregroundStyle(Color.accentColor)
             } else {
                 Button { model.scanDisk() } label: { Image(systemName: "arrow.clockwise") }
@@ -322,7 +323,9 @@ struct DiskMenuRow: View {
         if !model.trashingDisk.isEmpty { return "Moving to the Trash…" }
         if model.scanningDisk { return "Looking at what takes space…" }
         guard let report = model.cleanupReport else { return "See what takes space" }
-        return report.reclaimable > 0 ? "\(DiskCleaner.format(report.reclaimable)) you can free up" : "Nothing to free up"
+        let freeable = model.freeableDiskBytes
+        _ = report
+        return freeable > 0 ? "\(DiskCleaner.format(freeable)) you can free up" : "Nothing to free up"
     }
 
     private var detail: String? {

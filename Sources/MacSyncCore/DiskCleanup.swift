@@ -1269,7 +1269,14 @@ public struct DiskCleaner {
                 }
                 return rest.paths.isEmpty ? nil : rest
             }
-            report.lastResult = finished
+            // What still waits for an app from an earlier run keeps waiting: moving Mail's
+            // attachments mustn't forget the Messages ones still waiting for Messages.
+            var merged = finished
+            let asked = Set(items.map(\.id)).union(merged.waiting.map(\.id))
+            merged.waiting += (report.lastResult?.waiting ?? []).filter { old in
+                !asked.contains(old.id) && (old.bundleID.map(isRunning) ?? false)
+            }
+            report.lastResult = merged
             // The space only comes back when the Trash is emptied, so the Trash grows instead.
             if finished.freed > 0 {
                 let before = report.items.first { $0.id == "trash" }?.bytes ?? 0

@@ -25,7 +25,7 @@ struct SyncFacts: Equatable {
         settingsChanges = overview?.settingsPlan?.changes.count ?? 0
         filesWaiting = (overview?.wantedFiles.count ?? 0) + (overview?.wantedExtras.count ?? 0)
         updates = model.upgradeReport?.outdated?.count ?? 0
-        freeable = model.cleanupReport?.reclaimable ?? 0
+        freeable = model.freeableDiskBytes
         safeToFree = model.cleanupReport?.safeBytes ?? 0
         behind = overview?.machines.filter(\.isOutdated).map(\.name) ?? []
     }

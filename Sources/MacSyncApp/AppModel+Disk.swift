@@ -166,6 +166,12 @@ extension AppModel {
         }
     }
 
+    /// What can go to the Trash with the age each item is set to ("a month or older"), not every
+    /// byte of it: what the headline and the menu say you can free.
+    var freeableDiskBytes: Int64 {
+        (cleanupReport?.items ?? []).filter(\.removable).reduce(0) { $0 + $1.limited(to: diskAge($1)).bytes }
+    }
+
     var selectedDiskItems: [CleanupItem] {
         (cleanupReport?.items ?? []).filter { $0.removable && diskSelection.contains($0.id) }
             .map { $0.limited(to: diskAge($0)) }.filter { !$0.paths.isEmpty }

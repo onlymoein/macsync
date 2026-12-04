@@ -149,6 +149,27 @@ final class DiskCleanupTests: XCTestCase {
         XCTAssertEqual(cleaner.lastReport()?.lastResult?.trashed.count, 1)
     }
 
+    func testWhatWaitsForOneAppKeepsWaitingWhenAnotherAppsItemsMove() throws {
+        try file("Library/Caches/com.one.app/cache.db")
+        try file("Library/Caches/com.two.app/cache.db")
+        var cleaner = self.cleaner(installed: [("com.one.app", "One"), ("com.two.app", "Two")], running: ["com.one.app", "com.two.app"])
+        let report = cleaner.scan()
+        let one = try XCTUnwrap(report.items.first { $0.bundleID == "com.one.app" })
+        let two = try XCTUnwrap(report.items.first { $0.bundleID == "com.two.app" })
+        XCTAssertEqual(Set(cleaner.moveToTrash([one, two]).waiting.map(\.id)), [one.id, two.id])
+
+        // One quits and its item moves: Two's item, still waiting for Two, stays in the list.
+        cleaner.isRunning = { $0 == "com.two.app" }
+        let result = cleaner.moveToTrash([one])
+        XCTAssertEqual(result.trashed.map(\.id), [one.id])
+        XCTAssertEqual(cleaner.lastReport()?.lastResult?.waiting.map(\.id), [two.id])
+
+        // Once Two isn't running either, a later move no longer carries it.
+        cleaner.isRunning = { _ in false }
+        _ = cleaner.moveToTrash([])
+        XCTAssertEqual(cleaner.lastReport()?.lastResult?.waiting.map(\.id) ?? [], [])
+    }
+
     func testNeverMovesProtectedFoldersOrAnythingOutsideHome() {
         let cleaner = cleaner()
         XCTAssertNotNil(cleaner.refusal("/etc/hosts"))
