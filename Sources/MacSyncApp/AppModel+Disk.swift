@@ -1,5 +1,8 @@
 import AppKit
 import MacSyncCore
+import os
+
+private let diskLog = Logger(subsystem: "com.onlymehdi.macsync", category: "disk")
 
 /// Free Up Space: finds what takes room on this Mac and moves what you tick to the Trash.
 extension AppModel {
@@ -53,24 +56,42 @@ extension AppModel {
     /// Quits the app these wait for (Mail, Messages), the way you would, moves them, and opens the
     /// app again. If it doesn't quit (a draft to save, say), nothing moves and it stays open.
     func quitAndMove(_ item: CleanupItem) {
-        guard let waiting = cleanupReport?.lastResult?.waiting.first(where: { $0.id == item.id }), let id = waiting.bundleID,
-              !quittingForDisk.contains(id) else { return }
+        guard let waiting = cleanupReport?.lastResult?.waiting.first(where: { $0.id == item.id }), let id = waiting.bundleID else {
+            diskLog.error("Quit and Move: \(item.id, privacy: .public) isn't waiting for an app")
+            return
+        }
+        guard !quittingForDisk.contains(id) else { return }
+        let name = diskWaitingApp(item) ?? "the app"
         let items = (cleanupReport?.lastResult?.waiting ?? []).filter { $0.bundleID == id }
         let apps = NSRunningApplication.runningApplications(withBundleIdentifier: id)
         let url = apps.first?.bundleURL
         quittingForDisk.insert(id)
-        diskProgress = "Quitting \(diskWaitingApp(item) ?? "the app")…"
-        apps.forEach { $0.terminate() }
+        diskActionFailures = []
+        diskProgress = "Quitting \(name)…"
+        let sent = apps.map { $0.terminate() }
+        diskLog.notice("Quit and Move: asked \(id, privacy: .public) to quit (\(apps.count) running, sent \(sent, privacy: .public))")
         Task { @MainActor in
-            // Up to 30 seconds: Mail may ask about a draft first.
-            for _ in 0..<60 where !NSRunningApplication.runningApplications(withBundleIdentifier: id).isEmpty {
+            var waited = 0
+            while waited < 20, !NSRunningApplication.runningApplications(withBundleIdentifier: id).isEmpty {
                 try? await Task.sleep(nanoseconds: 500_000_000)
+                waited += 1
             }
-            let quit = NSRunningApplication.runningApplications(withBundleIdentifier: id).isEmpty
-            if quit { await moveToTrashNow(items) }
+            if !NSRunningApplication.runningApplications(withBundleIdentifier: id).isEmpty {
+                // Still open after 10 seconds: it's asking something (a draft to save), or it said no.
+                // Show it, so its question isn't hidden; once it quits, the watcher moves these.
+                diskLog.notice("Quit and Move: \(id, privacy: .public) still running after 10s")
+                NSRunningApplication.runningApplications(withBundleIdentifier: id).first?.activate()
+                diskActionFailures = ["\(name) didn't quit. If it's asking something, answer it, or quit it with ⌘Q: what waits for it moves to the Trash as soon as it does."]
+                diskProgress = nil
+                quittingForDisk.remove(id)
+                return
+            }
+            diskLog.notice("Quit and Move: \(id, privacy: .public) quit, moving \(items.count) items")
+            diskProgress = "Moving to the Trash…"
+            await moveToTrashNow(items)
             diskProgress = nil
             quittingForDisk.remove(id)
-            if quit, let url { _ = try? await NSWorkspace.shared.openApplication(at: url, configuration: NSWorkspace.OpenConfiguration()) }
+            if let url { _ = try? await NSWorkspace.shared.openApplication(at: url, configuration: NSWorkspace.OpenConfiguration()) }
         }
     }
 

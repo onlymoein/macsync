@@ -231,10 +231,15 @@ private struct DiskItemRow: View {
                     if let app = model.diskWaitingApp(item) {
                         Label("Waits for \(app) to quit", systemImage: "clock").font(.caption).foregroundStyle(.secondary)
                             .help("\(app) is open, so this waits. MacSync moves it to the Trash as soon as you quit \(app).")
-                        Button("Quit \(app) and Move") { model.quitAndMove(item) }
-                            .buttonStyle(.link).font(.caption)
-                            .disabled(!model.quittingForDisk.isEmpty || !model.trashingDisk.isEmpty)
-                            .help("Quits \(app), moves this to the Trash, and opens \(app) again")
+                        if model.quittingForDisk.isEmpty {
+                            Button("Quit \(app) and Move") { model.quitAndMove(item) }
+                                .buttonStyle(.link).font(.caption)
+                                .disabled(!model.trashingDisk.isEmpty)
+                                .help("Quits \(app), moves this to the Trash, and opens \(app) again")
+                        } else {
+                            ProgressView().controlSize(.mini)
+                            Text(model.diskProgress ?? "Quitting \(app)…").font(.caption).foregroundStyle(.secondary)
+                        }
                     } else if item.safety == .review {
                         Text("Check first").font(.caption).foregroundStyle(Color.warning)
                             .help("Make sure you don't need it before you tick it")

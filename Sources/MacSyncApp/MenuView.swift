@@ -84,7 +84,7 @@ struct MenuView: View {
         }
     }
 
-    /// One slim row: Sync on the left, the rest as icons. Import and Coffee live in Settings.
+    /// One slim row: Sync on the left, the rest as icons: History, Share, Coffee and Settings.
     private var toolbar: some View {
         HStack(spacing: 2) {
             Button { model.syncNow() } label: {
@@ -101,6 +101,9 @@ struct MenuView: View {
             ToolbarButton(title: "Share", symbol: "square.and.arrow.up", help: "Share your setup with a friend") {
                 ReviewWindow.shared.show(model: model)
                 model.requestShare = true
+            }
+            ToolbarButton(title: "Buy Me a Coffee", symbol: "cup.and.saucer", help: "Buy me a coffee: MacSync is free") {
+                NSWorkspace.shared.open(URL(string: "https://buymeacoffee.com/onlymoein")!)
             }
             settingsMenu.frame(width: 30, height: 26)
         }
