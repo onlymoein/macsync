@@ -13,11 +13,11 @@
  },
  "section-ai-apps": {
   "width": 1360,
-  "height": 766
+  "height": 762
  },
  "section-ai": {
   "width": 1360,
-  "height": 538
+  "height": 600
  },
  "section-appStore": {
   "width": 1360,
@@ -29,15 +29,15 @@
  },
  "section-artcraft": {
   "width": 1360,
-  "height": 2508
+  "height": 2218
  },
  "section-artcraftBusy": {
   "width": 1360,
-  "height": 2516
+  "height": 2226
  },
  "section-config": {
   "width": 1360,
-  "height": 658
+  "height": 788
  },
  "section-disk": {
   "width": 1360,
@@ -45,7 +45,7 @@
  },
  "section-dock": {
   "width": 1360,
-  "height": 586
+  "height": 898
  },
  "section-history": {
   "width": 1360,
@@ -53,7 +53,7 @@
  },
  "section-settings": {
   "width": 1360,
-  "height": 1064
+  "height": 1746
  },
  "section-share": {
   "width": 1360,
@@ -73,7 +73,7 @@
  },
  "section-updates": {
   "width": 1360,
-  "height": 740
+  "height": 704
  },
  "welcome": {
   "width": 1120,

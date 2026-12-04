@@ -1,14 +1,21 @@
 # Changelog
 
-## 1.1.7
+## 2.0.0
 
-Built the way Apple's own Mac apps are.
+MacSync 2.0: a new window, built the way Apple's own Mac apps are, with a summary and one-click sync at the top.
 
 - **Liquid Glass, for real:** MacSync was built so macOS treated it as an older app and drew it without Liquid Glass (a Swift 6.4 build bug, swiftlang/swift-build#1887). It's now marked as built with the current SDK, so the window, toolbar and buttons get the system's glass.
 - **Summary first:** a short summary of what's waiting, written on your Mac by Apple Intelligence when it's on (plain words otherwise, and nothing leaves your Mac), and **Sync Everything**: one click saves this Mac, applies the Dock, settings and files, installs the apps from your other Macs and runs the updates. A restore point is saved first; Free Up Space is never part of it. Six tiles below jump to each page.
 - **Your preferences, top left:** like the Apple Account row in System Settings, this Mac's name opens MacSync Preferences: syncing, updates, versions, open at login, and the rest of what was in the menu's Settings.
+- **Your Macs, like Family:** under your preferences, a row with your other Macs as coloured circles opens a page listing every Mac: when it last saved, its macOS and MacSync versions, and whether it's in sync. Each Mac has its own shape (laptop, Mac Studio, mini) and its own colour everywhere.
+- **Settings, like System Settings:** one box per group (Appearance, Dock, Finder, Hot corners, Keyboard, Trackpad…), with lines between rows and the words System Settings uses: "List" rather than "Nlsv", "On" and "Off", and what macOS does for a setting nobody changed rather than "default". Each hot corner is one row with its key beside it.
+- **The Dock page, redone:** a big preview that looks like the Dock, with plain steps under it (drag an icon to reorder, click one to take it off every Mac), the order choice in its own box, and what's waiting for Apply with Reset Order.
+- **AI and Config Files in clean boxes:** each group of files is a row with an arrow to open its list and one switch. Files kept back for a key or token sit in their own box that folds. AI apps you don't have yet are a section of their own that folds away.
+- **Creative Apps:** apps with no Mac release are no longer listed until they have one, and the install location is its own row with Show in Finder and Change.
+- **App Updates:** the Updates page is now App Updates, so it doesn't read like updates to MacSync. Free Up Space and History have their own sections in the sidebar.
+- **A progress bar** in the window's status corner while MacSync works, counting steps for Update All ("2 of 5 · netlify-cli").
 - **Search:** a search field at the top of the sidebar, as in System Settings, finds a page by name or by what's on it (try "trackpad", "mcp" or "cache").
-- **A sidebar, like System Settings:** Dock, Apps, Creative Apps, AI, Settings, Config Files, Login and Sign-In, Updates, Free Up Space and History, each with a coloured icon and a count of what's waiting. Each page opens with its icon, name and a line saying what it's for.
+- **A sidebar, like System Settings:** Dock, Apps, Creative Apps, AI, Settings, Config Files, Login and Sign-In, App Updates, Free Up Space and History, each with a coloured icon and a count of what's waiting. Each page opens with its icon, name and a line saying what it's for.
 - **A toolbar:** Import and Share, then Apply on the right as the one blue button. Undo shows there after an Apply.
 - **Clean boxes:** light grey groups on white, one spacing throughout, and a section never repeats its page's name.
 - Free Up Space's groups each sit in their own box, with a thin line between items. The menu has lines between Your Macs, Updates and Storage.
