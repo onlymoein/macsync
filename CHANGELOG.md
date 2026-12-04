@@ -1,5 +1,9 @@
 # Changelog
 
+## 2.0.2
+
+- **Removed from all Macs has its own box:** on the Apps page, apps removed from every Mac sit in a box of their own that folds away, closed until you want one back, instead of a long list under Shared from this Mac. Each row says which Mac removed it, with Bring Back.
+
 ## 2.0.1
 
 Free Up Space only counts what you can free, and finishes what it started.
