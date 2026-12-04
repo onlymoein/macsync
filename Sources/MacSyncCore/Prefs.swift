@@ -148,7 +148,7 @@ public enum SettingsCatalog {
 
     static let hotCorners: [SettingDefinition] = [("tl", "top left"), ("tr", "top right"), ("bl", "bottom left"), ("br", "bottom right")]
         .flatMap { corner, name in [
-            d(dock, "wvous-\(corner)-corner", .int, "Hot corners", "Hot corner, \(name)", restart: .dock),
+            d(dock, "wvous-\(corner)-corner", .int, "Hot corners", name.prefix(1).uppercased() + name.dropFirst() + " corner", restart: .dock),
             d(dock, "wvous-\(corner)-modifier", .int, "Hot corners", "Hot corner key, \(name)", restart: .dock),
         ] }
 
@@ -178,7 +178,11 @@ public enum SettingsCatalog {
 
     /// A value as people know it: "Mission Control" rather than 2.
     public static func describe(_ id: String, _ value: PrefValue?) -> String {
-        guard let value else { return "Default" }
+        // Never changed on this Mac: say what macOS does then, not a word that means nothing to people.
+        guard let value else {
+            if id.contains("|wvous-") { return id.hasSuffix("-corner") ? "Nothing" : "No key" }
+            return factory[id] ?? "As macOS sets it"
+        }
         if case .bool(let on) = value { return on ? "On" : "Off" }
         if case .string(let text) = value, let name = names[id]?[text] { return name }
         if id.contains("|wvous-"), id.hasSuffix("-corner"), case .int(let n) = value {
@@ -207,6 +211,40 @@ public enum SettingsCatalog {
         }
         return value.display
     }
+
+    /// What a Mac does with a setting nobody has changed.
+    static let factory: [String: String] = [
+        "NSGlobalDomain|AppleInterfaceStyle": "Off",
+        "NSGlobalDomain|AppleInterfaceStyleSwitchesAutomatically": "Off",
+        "NSGlobalDomain|AppleShowScrollBars": "Automatically",
+        "com.apple.dock|magnification": "Off",
+        "com.apple.dock|autohide": "Off",
+        "com.apple.dock|autohide-delay": "Normal",
+        "com.apple.dock|largesize": "Normal",
+        "com.apple.dock|show-recents": "On",
+        "com.apple.dock|minimize-to-application": "Off",
+        "com.apple.dock|mineffect": "Genie",
+        "com.apple.finder|AppleShowAllFiles": "Off",
+        "com.apple.finder|ShowPathbar": "Off",
+        "com.apple.finder|ShowStatusBar": "Off",
+        "com.apple.finder|FXPreferredViewStyle": "Icons",
+        "com.apple.finder|FXDefaultSearchScope": "This Mac",
+        "com.apple.finder|_FXSortFoldersFirst": "Off",
+        "NSGlobalDomain|AppleShowAllExtensions": "Off",
+        "com.apple.AppleMultitouchTrackpad|Clicking": "Off",
+        "com.apple.AppleMultitouchTrackpad|TrackpadThreeFingerDrag": "Off",
+        "com.apple.AppleMultitouchTrackpad|TrackpadRightClick": "On",
+        "com.apple.driver.AppleBluetoothMultitouch.trackpad|Clicking": "Off",
+        "NSGlobalDomain|com.apple.swipescrolldirection": "On",
+        "NSGlobalDomain|ApplePressAndHoldEnabled": "On",
+        "NSGlobalDomain|NSAutomaticSpellingCorrectionEnabled": "On",
+        "NSGlobalDomain|NSAutomaticCapitalizationEnabled": "On",
+        "NSGlobalDomain|NSAutomaticPeriodSubstitutionEnabled": "On",
+        "NSGlobalDomain|com.apple.keyboard.fnState": "Off",
+        "com.apple.screencapture|location": "Desktop",
+        "com.apple.screencapture|type": "PNG",
+        "com.apple.screencapture|disable-shadow": "Off",
+    ]
 
     /// What macOS stores, in the words System Settings uses.
     static let names: [String: [String: String]] = [

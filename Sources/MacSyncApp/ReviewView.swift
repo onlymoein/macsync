@@ -1831,15 +1831,16 @@ private struct SettingsMatchPanel: View {
                     .font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
                     .padding(.horizontal, 4)
             }
-            ForEach(SettingsGroups.sorted(settings), id: \.0) { category, items in
+            // A hot corner's key rides along with its corner: one row each, as System Settings shows them.
+            ForEach(SettingsGroups.sorted(settings.filter { !$0.id.hasSuffix("-modifier") }), id: \.0) { category, items in
                 SettingsGroupBox(category: category, items: items) { item in
                     let on = !model.excludedSettingsChosen.contains(item.id)
                     HStack(spacing: 10) {
                         Text(item.label).foregroundStyle(on ? .primary : .secondary)
                         Spacer(minLength: 8)
-                        Text(on ? SettingsCatalog.describe(item.id, item.to) : "This Mac only")
+                        Text(on ? value(item) : "This Mac only")
                             .foregroundStyle(.secondary).lineLimit(1)
-                        Toggle(item.label, isOn: Binding(get: { on }, set: { model.setSettingSynced([item.id], $0) }))
+                        Toggle(item.label, isOn: Binding(get: { on }, set: { model.setSettingSynced([item.id] + modifier(item), $0) }))
                             .toggleStyle(.switch).labelsHidden().controlSize(.small)
                             .help(on ? "Kept the same on all your Macs" : "Only on this Mac")
                     }
@@ -1847,6 +1848,20 @@ private struct SettingsMatchPanel: View {
             }
         }
         .onAppear { settings = model.currentSettings() }
+    }
+
+    /// A hot corner's key setting, which follows its corner's switch.
+    private func modifier(_ item: SettingsChange) -> [String] {
+        guard item.id.hasSuffix("-corner") else { return [] }
+        let id = item.id.replacingOccurrences(of: "-corner", with: "-modifier")
+        return settings.contains { $0.id == id } ? [id] : []
+    }
+
+    private func value(_ item: SettingsChange) -> String {
+        let text = SettingsCatalog.describe(item.id, item.to)
+        guard let key = modifier(item).first.flatMap({ id in settings.first { $0.id == id } }), key.to != nil else { return text }
+        let keys = SettingsCatalog.describe(key.id, key.to)
+        return keys == "No key" || text == "Nothing" ? text : "\(keys) \(text)"
     }
 }
 
