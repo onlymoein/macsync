@@ -22,6 +22,7 @@ macsync \(MacSyncEnvironment.appVersion): keep your Macs set up the same way.
       --safe                 Move everything that's safe to remove to the Trash
       --trash id,id          Move these to the Trash (ids from `macsync clean`)
       --empty-trash          Empty the Trash, for good
+      --older-than all|month|year   Mail and Messages attachments: how old they must be (default month)
   macsync files              List the config files, AI setup and app data this Mac shares, and what it keeps back
   macsync restore-points     List saved restore points
   macsync restore <id>       Go back to just before that restore point
@@ -68,7 +69,7 @@ let flags = Set(arguments.dropFirst().filter { $0.hasPrefix("--") })
 let json = flags.contains("--json")
 let yes = flags.contains("--yes")
 
-let known: Set<String> = ["--json", "--yes", "--no-dock", "--no-settings", "--install", "--all-apps", "--safe", "--trash", "--empty-trash"]
+let known: Set<String> = ["--json", "--yes", "--no-dock", "--no-settings", "--install", "--all-apps", "--safe", "--trash", "--empty-trash", "--older-than"]
 if let unknown = flags.first(where: { !known.contains($0) }) { fail("Unknown option \(unknown).\n\n\(usage)", code: 2) }
 
 do {
@@ -195,6 +196,14 @@ do {
             }
             chosen += ids.compactMap { byID[$0] }.filter { item in !chosen.contains(item) }
         }
+        var age = CleanupAge.month
+        if let index = arguments.firstIndex(of: "--older-than") {
+            guard index + 1 < arguments.count, let picked = CleanupAge(rawValue: arguments[index + 1]) else {
+                fail("--older-than takes all, month or year.", code: 2)
+            }
+            age = picked
+        }
+        chosen = chosen.map { $0.limited(to: age) }.filter { !$0.paths.isEmpty }
         guard !chosen.isEmpty else {
             if json { try printJSON(CleanupResult(finishedAt: Date())) } else { print("Nothing to move.") }
             exit(0)

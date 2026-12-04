@@ -235,6 +235,20 @@ private struct DiskItemRow: View {
             Spacer(minLength: 8)
             if model.trashingDisk.contains(item.id) {
                 ProgressView().controlSize(.small)
+            } else if item.parts != nil {
+                let age = model.diskAge(item)
+                let part = item.limited(to: age)
+                VStack(alignment: .trailing, spacing: 3) {
+                    Text(DiskCleaner.format(part.bytes)).font(.callout.monospacedDigit()).foregroundStyle(.secondary)
+                        .help(age == .all ? "All of it" : "\(DiskCleaner.format(part.bytes)) of \(DiskCleaner.format(item.bytes)) is \(age.title.lowercased())")
+                    Picker("", selection: Binding(get: { age }, set: { model.diskAges[item.id] = $0 })) {
+                        ForEach(CleanupAge.allCases) { Text($0.title).tag($0) }
+                    }
+                    .labelsHidden().pickerStyle(.menu).controlSize(.small).fixedSize()
+                    .accessibilityLabel("Which \(item.name) to remove")
+                }
+                Button { model.revealInFinder(item) } label: { Image(systemName: "magnifyingglass") }
+                    .buttonStyle(.borderless).help("Show in Finder")
             } else {
                 if item.bytes > 0 { Text(DiskCleaner.format(item.bytes)).font(.callout.monospacedDigit()).foregroundStyle(.secondary) }
                 if let action = item.action {

@@ -72,6 +72,33 @@ public enum CleanupSafety: String, Codable {
     case info
 }
 
+/// How old something must be to go: for items made of many dated parts, like Mail attachments.
+public enum CleanupAge: String, Codable, CaseIterable, Identifiable {
+    case all, month, year
+    public var id: String { rawValue }
+    public var title: String {
+        switch self {
+        case .all: return "All"
+        case .month: return "A month or older"
+        case .year: return "A year or older"
+        }
+    }
+    public func cutoff(now: Date) -> Date? {
+        switch self {
+        case .all: return nil
+        case .month: return Calendar.current.date(byAdding: .month, value: -1, to: now)
+        case .year: return Calendar.current.date(byAdding: .year, value: -1, to: now)
+        }
+    }
+}
+
+/// One part of an item, with the date of the message it came with.
+public struct CleanupPart: Codable, Equatable, Hashable {
+    public var path: String
+    public var bytes: Int64
+    public var date: Date?
+}
+
 /// One thing that takes space: a folder, a file, an app's leftovers in several places, or the
 /// extra copies of a duplicate.
 public struct CleanupItem: Codable, Equatable, Identifiable, Hashable {
@@ -94,12 +121,27 @@ public struct CleanupItem: Codable, Equatable, Identifiable, Hashable {
     public var inICloud: Bool?
     /// A button for what can't go to the Trash.
     public var action: CleanupAction?
+    /// Its parts, each dated, when you choose how old they must be to go.
+    public var parts: [CleanupPart]?
 
     public var removable: Bool { safety != .info && !paths.isEmpty }
 
+    /// Only the parts at least this old. Parts with no known date count as new, so they stay
+    /// unless it's All. Items without parts are whole.
+    public func limited(to age: CleanupAge, now: Date = Date()) -> CleanupItem {
+        guard let parts, let cutoff = age.cutoff(now: now) else { return self }
+        var item = self
+        let kept = parts.filter { ($0.date ?? .distantFuture) <= cutoff }
+        item.parts = kept
+        item.paths = kept.map(\.path)
+        item.bytes = kept.reduce(0) { $0 + $1.bytes }
+        return item
+    }
+
     public init(kind: CleanupKind, name: String, detail: String, paths: [String], bytes: Int64, safety: CleanupSafety,
                 modified: Date? = nil, bundleID: String? = nil, keeps: String? = nil, inICloud: Bool? = nil, action: CleanupAction? = nil,
-                id: String? = nil) {
+                parts: [CleanupPart]? = nil, id: String? = nil) {
+        self.parts = parts
         self.kind = kind; self.name = name; self.detail = detail; self.paths = paths; self.bytes = bytes; self.safety = safety
         self.modified = modified; self.bundleID = bundleID; self.keeps = keeps; self.inICloud = inICloud; self.action = action
         self.id = id ?? DiskCleaner.shortID(kind.rawValue + ":" + paths.joined(separator: "\n") + (paths.isEmpty ? name : ""))
@@ -727,13 +769,25 @@ public struct DiskCleaner {
         let (total, _) = measure(attachments)
         guard total >= limits.cache else { return [] }
         var leftover: [String] = []
+        var parts: [CleanupPart] = []
         var leftoverBytes: Int64 = 0
         var newest: Date?
         if messagesInICloud() {
-            let rows = Self.query(messages.appendingPathComponent("chat.db").path,
-                                  "SELECT original_guid, filename FROM attachment WHERE ck_sync_state = 1 AND transfer_state = 0 AND original_guid IS NOT NULL")
+            let rows = Self.query(messages.appendingPathComponent("chat.db").path, """
+                SELECT a.original_guid, a.filename, MAX(m.date) FROM attachment a
+                LEFT JOIN message_attachment_join j ON j.attachment_id = a.ROWID LEFT JOIN message m ON m.ROWID = j.message_id
+                WHERE a.ck_sync_state = 1 AND a.transfer_state = 0 AND a.original_guid IS NOT NULL GROUP BY a.ROWID
+                """)
             var cloudOnly: [String: String?] = [:]
-            for row in rows { if let guid = row[0] { cloudOnly[guid.uppercased()] = row[1] } }
+            var sent: [String: Date] = [:]
+            for row in rows {
+                guard let guid = row[0]?.uppercased() else { continue }
+                cloudOnly[guid] = row[1]
+                if let raw = row[2].flatMap(Double.init), raw > 0 {
+                    // Seconds since 2001, or nanoseconds in newer databases.
+                    sent[guid] = Date(timeIntervalSinceReferenceDate: raw > 1e11 ? raw / 1e9 : raw)
+                }
+            }
             // Attachments/xx/yy/<original id>/file
             for first in (try? fm.contentsOfDirectory(atPath: attachments.path)) ?? [] {
                 let firstURL = attachments.appendingPathComponent(first)
@@ -747,6 +801,7 @@ public struct DiskCleaner {
                         guard isRealFolder(url) else { continue }
                         let (bytes, modified) = measure(url)
                         leftover.append(url.path)
+                        parts.append(CleanupPart(path: url.path, bytes: bytes, date: sent[folder.uppercased()] ?? modified))
                         leftoverBytes += bytes
                         if let modified, modified > (newest ?? .distantPast) { newest = modified }
                     }
@@ -756,9 +811,9 @@ public struct DiskCleaner {
         var items: [CleanupItem] = []
         if leftoverBytes >= limits.cache {
             items.append(CleanupItem(kind: .systemData, name: "Messages attachments in iCloud",
-                                     detail: "Old copies of attachments Messages already keeps in iCloud. Messages doesn't use these copies: it downloads an attachment from iCloud when you open it. Nothing is removed from iCloud or your other devices.",
+                                     detail: "Old copies of photos and files Messages already keeps in iCloud. Only attachments go: your messages stay, Messages doesn't use these copies, and it downloads an attachment from iCloud when you open it. Nothing is removed from iCloud or your other devices.",
                                      paths: leftover.sorted(), bytes: leftoverBytes, safety: .safe, modified: newest,
-                                     bundleID: "com.apple.MobileSMS", id: "messages-icloud"))
+                                     bundleID: "com.apple.MobileSMS", parts: parts.sorted { $0.path < $1.path }, id: "messages-icloud"))
         }
         let rest = total - leftoverBytes
         if rest >= limits.largeFile {
@@ -787,28 +842,68 @@ public struct DiskCleaner {
         var onServer = Set<String>()
         for row in rows { if let id = row[0], let type = row[1], Self.serverMailTypes.contains(type) { onServer.insert(id.uppercased()) } }
         var paths: [String] = []
+        var parts: [CleanupPart] = []
         var bytes: Int64 = 0
         var newest: Date?
         for account in (try? fm.contentsOfDirectory(atPath: root.path)) ?? [] where onServer.contains(account.uppercased()) {
             let accountURL = root.appendingPathComponent(account)
             guard let walker = fm.enumerator(at: accountURL, includingPropertiesForKeys: [.isDirectoryKey], options: [],
                                              errorHandler: { _, _ in true }) else { continue }
-            for case let url as URL in walker {
+            for case let found as URL in walker {
+                // The walker may spell the folder another way (/private/var for /var): rebuilt from the account's own path.
+                guard let range = found.path.range(of: "/" + account + "/") else { continue }
+                let url = accountURL.appendingPathComponent(String(found.path[range.upperBound...]))
                 let name = url.lastPathComponent.lowercased()
                 if name.hasSuffix(".mbox"), name.contains("draft") || name.contains("outbox") { walker.skipDescendants(); continue }
                 guard url.lastPathComponent == "Attachments", isRealFolder(url) else { continue }
                 walker.skipDescendants()
-                let measured = measure(url)
-                guard measured.bytes > 0 else { continue }
-                paths.append(url.path)
-                bytes += measured.bytes
-                if let date = measured.modified, date > (newest ?? .distantPast) { newest = date }
+                // Attachments/<message number>/<part>/file, next to Messages/<message number>.emlx.
+                let messagesFolder = url.deletingLastPathComponent().appendingPathComponent("Messages")
+                for number in (try? fm.contentsOfDirectory(atPath: url.path)) ?? [] where !number.hasPrefix(".") {
+                    let folder = url.appendingPathComponent(number)
+                    guard isRealFolder(folder) else { continue }
+                    let measured = measure(folder)
+                    guard measured.bytes > 0 else { continue }
+                    let date = Self.mailDate(messagesFolder, number) ?? measured.modified
+                    paths.append(folder.path)
+                    parts.append(CleanupPart(path: folder.path, bytes: measured.bytes, date: date))
+                    bytes += measured.bytes
+                    if let modified = measured.modified, modified > (newest ?? .distantPast) { newest = modified }
+                }
             }
         }
         guard bytes >= limits.cache else { return [] }
         return [CleanupItem(kind: .systemData, name: "Mail attachments on the server",
-                            detail: "Attachments Mail downloaded from your IMAP and Exchange accounts. Your mail server keeps every one, and Mail downloads one again when you open its message. Mailboxes kept only on this Mac, drafts and the outbox stay. To stop Mail downloading them all again, set Download Attachments to Recent in Mail › Settings › Accounts.",
-                            paths: paths.sorted(), bytes: bytes, safety: .review, modified: newest, bundleID: "com.apple.mail", id: "mail-attachments")]
+                            detail: "Attachments Mail downloaded from your IMAP and Exchange accounts. Only attachments go: your messages stay, your mail server keeps every attachment, and Mail downloads one again when you open its message. Mailboxes kept only on this Mac, drafts and the outbox stay. To stop Mail downloading them all again, set Download Attachments to Recent in Mail › Settings › Accounts.",
+                            paths: paths.sorted(), bytes: bytes, safety: .review, modified: newest, bundleID: "com.apple.mail",
+                            parts: parts.sorted { $0.path < $1.path }, id: "mail-attachments")]
+    }
+
+    /// The Date header of a message Mail keeps, from the start of its .emlx file.
+    static func mailDate(_ messages: URL, _ number: String) -> Date? {
+        for name in ["\(number).partial.emlx", "\(number).emlx"] {
+            guard let handle = try? FileHandle(forReadingFrom: messages.appendingPathComponent(name)) else { continue }
+            defer { try? handle.close() }
+            let head = String(decoding: (try? handle.read(upToCount: 16_384)) ?? Data(), as: UTF8.self)
+            for line in head.split(separator: "\n", omittingEmptySubsequences: false) {
+                if line.trimmingCharacters(in: .whitespaces).isEmpty { break }   // end of the headers
+                guard line.lowercased().hasPrefix("date:") else { continue }
+                return parseMailDate(String(line.dropFirst(5)).trimmingCharacters(in: .whitespacesAndNewlines))
+            }
+        }
+        return nil
+    }
+
+    static func parseMailDate(_ text: String) -> Date? {
+        let formatter = DateFormatter()
+        formatter.locale = Locale(identifier: "en_US_POSIX")
+        // "Mon, 12 Oct 2026 17:37:20 +0000 (UTC)": the comment and the weekday are optional.
+        let clean = text.replacingOccurrences(of: #"\s*\(.*\)$"#, with: "", options: .regularExpression)
+        for format in ["EEE, d MMM yyyy HH:mm:ss Z", "d MMM yyyy HH:mm:ss Z", "EEE, d MMM yyyy HH:mm Z", "EEE, d MMM yyyy HH:mm:ss zzz"] {
+            formatter.dateFormat = format
+            if let date = formatter.date(from: clean) { return date }
+        }
+        return nil
     }
 
     /// Rows from a database read-only, as text. Empty if it can't be opened.
@@ -912,8 +1007,9 @@ public struct DiskCleaner {
 
     /// Nil when it's fine to move, else why not.
     func refusal(_ path: String) -> String? {
-        let standard = URL(fileURLWithPath: path).standardizedFileURL.path
-        if standard != path || path.contains("/../") { return "the path isn't plain" }
+        // No "..", "." or empty parts: a path that says plainly where it is.
+        let parts = path.split(separator: "/", omittingEmptySubsequences: false).dropFirst()
+        if !path.hasPrefix("/") || parts.contains(where: { $0.isEmpty || $0 == "." || $0 == ".." }) { return "the path isn't plain" }
         guard path.hasPrefix(env.homeDirectory + "/") else { return "it's outside your home folder" }
         if protectedPaths.contains(path) { return "MacSync never moves that folder" }
         for kept in [env.dataDirectory.path, env.syncDirectory.path, env.homeDirectory + "/Library/Mobile Documents"]
@@ -931,9 +1027,17 @@ public struct DiskCleaner {
         let scanned = Dictionary((report?.items ?? []).map { ($0.id, $0) }, uniquingKeysWith: { a, _ in a })
         for asked in items {
             // What the scan found, not what the caller says: paths can't be slipped in.
-            guard let item = scanned[asked.id], item.removable else {
+            guard var item = scanned[asked.id], item.removable else {
                 result.failures.append("\(asked.name): not in the last scan. Scan again first.")
                 continue
+            }
+            // Only part of it, like attachments a month or older: still only what the scan listed.
+            if item.parts != nil, asked.paths != item.paths {
+                let wanted = Set(asked.paths)
+                item.parts = item.parts?.filter { wanted.contains($0.path) }
+                item.paths = item.paths.filter(wanted.contains)
+                item.bytes = item.parts?.reduce(0) { $0 + $1.bytes } ?? 0
+                guard !item.paths.isEmpty else { continue }
             }
             if let id = item.bundleID, isRunning(id) { result.waiting.append(item); continue }
             progress("Moving \(item.name) to the Trash…")
@@ -954,8 +1058,19 @@ public struct DiskCleaner {
             else { result.failures.append("\(item.name): \(problems.first!)" + (moved > 0 ? " (\(moved) of \(item.paths.count) moved)" : "")) }
         }
         if var report {
-            let gone = Set(result.trashed.map(\.id))
-            report.items.removeAll { gone.contains($0.id) }
+            // An item only partly moved keeps the rest of its parts.
+            let movedPaths = Set(result.trashed.flatMap(\.paths))
+            report.items = report.items.compactMap { item in
+                guard result.trashed.contains(where: { $0.id == item.id }) else { return item }
+                guard var parts = item.parts else { return nil }
+                parts.removeAll { movedPaths.contains($0.path) }
+                guard !parts.isEmpty else { return nil }
+                var rest = item
+                rest.parts = parts
+                rest.paths = parts.map(\.path)
+                rest.bytes = parts.reduce(0) { $0 + $1.bytes }
+                return rest
+            }
             report.lastResult = result
             // The space only comes back when the Trash is emptied, so the Trash grows instead.
             if result.freed > 0 {

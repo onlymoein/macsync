@@ -81,6 +81,11 @@ extension AppModel {
 
     var selectedDiskItems: [CleanupItem] {
         (cleanupReport?.items ?? []).filter { $0.removable && diskSelection.contains($0.id) }
+            .map { $0.limited(to: diskAge($0)) }.filter { !$0.paths.isEmpty }
+    }
+
+    func diskAge(_ item: CleanupItem) -> CleanupAge {
+        item.parts == nil ? .all : diskAges[item.id] ?? .month
     }
 
     func revealInFinder(_ item: CleanupItem) {

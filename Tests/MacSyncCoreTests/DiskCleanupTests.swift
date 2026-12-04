@@ -229,6 +229,8 @@ final class DiskCleanupTests: XCTestCase {
         let homePath = home.path
         try sqlite(home.appendingPathComponent("Library/Messages/chat.db"), """
             CREATE TABLE attachment (original_guid TEXT, filename TEXT, ck_sync_state INTEGER, transfer_state INTEGER);
+            CREATE TABLE message (date INTEGER);
+            CREATE TABLE message_attachment_join (message_id INTEGER, attachment_id INTEGER);
             INSERT INTO attachment VALUES ('AAAA0000-0000-0000-0000-000000000001', '\(homePath)/Library/Messages/Attachments/cc/01/at_0_C1/IMG_1.PNG', 1, 0);
             INSERT INTO attachment VALUES ('AAAA0000-0000-0000-0000-000000000002', '\(homePath)/Library/Messages/Attachments/bb/02/at_0_B2/IMG_2.PNG', 1, 0);
             INSERT INTO attachment VALUES ('AAAA0000-0000-0000-0000-000000000003', NULL, 0, 0);
@@ -260,9 +262,47 @@ final class DiskCleanupTests: XCTestCase {
         cleaner.hasFullDiskAccess = { true }
         let item = try XCTUnwrap(cleaner.scan().items.first { $0.id == "mail-attachments" })
         XCTAssertEqual(item.paths.count, 1)
-        XCTAssertTrue(item.paths[0].hasSuffix("IMAP-1/INBOX.mbox/X/Data/1/Attachments"), "drafts, POP and local mailboxes stay")
+        XCTAssertTrue(item.paths[0].hasSuffix("IMAP-1/INBOX.mbox/X/Data/1/Attachments/5"), "drafts, POP and local mailboxes stay")
         XCTAssertEqual(item.bundleID, "com.apple.mail")
         XCTAssertTrue(item.removable)
     }
 
+    func testMailAttachmentsAreDatedByTheirMessageAndCanGoByAge() throws {
+        let big = String(repeating: "a", count: 20_000)
+        let data = "Library/Mail/V10/IMAP-1/INBOX.mbox/X/Data/1"
+        try file("\(data)/Attachments/5/2/old.pdf", big)
+        try file("\(data)/Messages/5.partial.emlx", "123\nFrom: a@b.c\nDate: Mon, 12 Oct 2020 17:37:20 +0000 (UTC)\nSubject: old\n\nbody")
+        try file("\(data)/Attachments/6/2/new.pdf", big)
+        try file("\(data)/Messages/6.partial.emlx", "123\nDate: \(DateFormatter.mailHeader.string(from: Date()))\n\nbody")
+        try file("\(data)/Messages/7.emlx", "just a message, no attachment")
+        try sqlite(home.appendingPathComponent("Library/Accounts/Accounts4.sqlite"), """
+            CREATE TABLE ZACCOUNTTYPE (Z_PK INTEGER, ZIDENTIFIER TEXT);
+            CREATE TABLE ZACCOUNT (ZIDENTIFIER TEXT, ZACCOUNTTYPE INTEGER);
+            INSERT INTO ZACCOUNTTYPE VALUES (1, 'com.apple.account.IMAP');
+            INSERT INTO ZACCOUNT VALUES ('IMAP-1', 1);
+            """)
+        var cleaner = self.cleaner()
+        cleaner.hasFullDiskAccess = { true }
+        let item = try XCTUnwrap(cleaner.scan().items.first { $0.id == "mail-attachments" })
+        XCTAssertEqual(item.parts?.count, 2)
+        let year = item.limited(to: .year)
+        XCTAssertEqual(year.paths.map { URL(fileURLWithPath: $0).lastPathComponent }, ["5"])
+        XCTAssertEqual(item.limited(to: .all).paths.count, 2)
+
+        let result = cleaner.moveToTrash([year])
+        XCTAssertEqual(result.trashed.count, 1, "\(result.failures) \(result.waiting.count)")
+        XCTAssertFalse(FileManager.default.fileExists(atPath: home.appendingPathComponent("\(data)/Attachments/5").path))
+        XCTAssertTrue(FileManager.default.fileExists(atPath: home.appendingPathComponent("\(data)/Attachments/6/2/new.pdf").path))
+        XCTAssertTrue(FileManager.default.fileExists(atPath: home.appendingPathComponent("\(data)/Messages/5.partial.emlx").path),
+                      "only the attachment goes: the message stays")
+        let rest = try XCTUnwrap(cleaner.lastReport()?.items.first { $0.id == "mail-attachments" })
+        XCTAssertEqual(rest.parts?.count, 1, "the newer attachment is still listed")
+    }
+
+}
+
+extension DateFormatter {
+    static let mailHeader: DateFormatter = {
+        let f = DateFormatter(); f.locale = Locale(identifier: "en_US_POSIX"); f.dateFormat = "EEE, d MMM yyyy HH:mm:ss Z"; return f
+    }()
 }

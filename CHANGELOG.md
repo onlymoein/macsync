@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.1.3
+
+- **Pick how old:** Mail and Messages attachments have a menu: All, A month or older, or A year or older (a month unless you pick). Each attachment is dated by its message. Also `macsync clean --older-than all|month|year`.
+- **Only attachments:** for Mail, only the attachment files of each message go; the messages stay. For Messages, only attachment files; your conversations stay.
+- What's left after moving part of them stays listed, so you can move more later.
+
 ## 1.1.2
 
 - **Mail and Messages, removable when they're synced:** Free Up Space now lists Mail attachments from IMAP and Exchange accounts, which your mail server keeps (Mail downloads one again when you open it), and old copies of Messages attachments that are in iCloud, which Messages itself no longer uses. Mailboxes kept only on this Mac, POP accounts, drafts, the outbox, and every attachment when Messages in iCloud is off stay. Each waits until you quit Mail or Messages, and goes to the Trash first.
