@@ -177,6 +177,7 @@ struct SummaryPage: View {
 struct PreferencesRow: View {
     /// This Mac in the synced list, for its colour; its name before the first sync.
     var thisMac: MachineSummary?
+    var all: [MachineSummary] = []
     var body: some View {
         HStack(spacing: 10) {
             Image(systemName: MachineSummary.symbol(for: thisMac?.name ?? Host.current().localizedName ?? ""))
@@ -184,7 +185,7 @@ struct PreferencesRow: View {
                 .foregroundStyle(.white)
                 .padding(9)
                 .frame(width: 36, height: 36)
-                .background((thisMac?.color ?? .blue).gradient, in: Circle())
+                .background((thisMac?.color(among: all) ?? .blue).gradient, in: Circle())
             VStack(alignment: .leading, spacing: 1) {
                 Text(Host.current().localizedName ?? "This Mac").font(.headline).lineLimit(1)
                 Text("MacSync Preferences").font(.caption).foregroundStyle(.secondary)
@@ -264,6 +265,8 @@ private struct SwitchRow: View {
 /// Under the preferences, as Family sits under the Apple Account: the Macs, as overlapping circles.
 struct MacsRow: View {
     let machines: [MachineSummary]
+    /// Every Mac, this one too, so each keeps the same colour on every page.
+    let all: [MachineSummary]
 
     var body: some View {
         HStack(spacing: 8) {
@@ -273,7 +276,7 @@ struct MacsRow: View {
                         .resizable().scaledToFit().padding(4)
                         .foregroundStyle(.white)
                         .frame(width: 20, height: 20)
-                        .background(Circle().fill(mac.color.gradient))
+                        .background(Circle().fill(mac.color(among: all).gradient))
                         .overlay(Circle().stroke(Color(nsColor: .windowBackgroundColor), lineWidth: 1.5))
                         .zIndex(Double(3 - index))
                 }
@@ -325,7 +328,7 @@ struct MacsPage: View {
 
     private func row(_ mac: MachineSummary) -> some View {
         HStack(spacing: 12) {
-            SettingsTile(symbol: mac.symbol, color: mac.color, size: 34)
+            SettingsTile(symbol: mac.symbol, color: mac.color(among: model.overview?.machines ?? []), size: 34)
             VStack(alignment: .leading, spacing: 2) {
                 HStack(spacing: 6) {
                     Text(mac.name).font(.body.weight(.medium)).lineLimit(1)

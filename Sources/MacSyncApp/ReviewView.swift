@@ -209,11 +209,11 @@ struct ReviewView: View {
     private var sidebar: some View {
         List(selection: Binding<ReviewPage?>(get: { page }, set: { if let new = $0 { page = new } })) {
             if search.isEmpty || ReviewPage.preferences.matches(search) {
-                PreferencesRow(thisMac: model.overview?.machines.first(where: \.isThisMac)).tag(ReviewPage.preferences)
+                PreferencesRow(thisMac: model.overview?.machines.first(where: \.isThisMac), all: model.overview?.machines ?? []).tag(ReviewPage.preferences)
             }
             // Like Family under the Apple Account: the other Macs, one row.
             if search.isEmpty || ReviewPage.macs.matches(search) {
-                MacsRow(machines: (model.overview?.machines ?? []).filter { !$0.isThisMac }).tag(ReviewPage.macs)
+                MacsRow(machines: (model.overview?.machines ?? []).filter { !$0.isThisMac }, all: model.overview?.machines ?? []).tag(ReviewPage.macs)
             }
             ForEach(Array(ReviewPage.groups.enumerated()), id: \.offset) { _, all in
                 let group = search.isEmpty ? all : all.filter { $0.matches(search) }

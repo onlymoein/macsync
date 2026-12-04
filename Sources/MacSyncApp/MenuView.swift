@@ -248,7 +248,8 @@ struct MachineRow: View {
 
 extension MachineSummary {
     var symbol: String { Self.symbol(for: name) }
-    var color: Color { Self.color(for: id) }
+    /// This Mac's colour among all of them: each Mac a different one.
+    func color(among all: [MachineSummary]) -> Color { Self.color(for: id, among: all.map(\.id)) }
 
     /// The Mac's shape, from its name: a laptop for a MacBook, the box for a Mac Studio or mini.
     static func symbol(for name: String) -> String {
@@ -260,11 +261,12 @@ extension MachineSummary {
         return "desktopcomputer"
     }
 
-    /// Each Mac keeps one colour everywhere, like a person's colour in Family, so two Macs never look alike.
-    static func color(for id: String) -> Color {
-        let palette: [Color] = [.blue, .orange, .green, .purple, .pink, .teal, .indigo, .red]
-        let sum = id.unicodeScalars.reduce(0) { ($0 &* 31 &+ Int($1.value)) & 0xFFFF }
-        return palette[sum % palette.count]
+    /// Each Mac keeps one colour everywhere, like a person's colour in Family. Colours go out in
+    /// order of the Macs' ids, so two Macs never share one (until there are more Macs than colours).
+    static func color(for id: String, among ids: [String]) -> Color {
+        let palette: [Color] = [.blue, .orange, .green, .purple, .pink, .teal, .indigo, .brown]
+        let index = ids.sorted().firstIndex(of: id) ?? 0
+        return palette[index % palette.count]
     }
 }
 
