@@ -208,4 +208,61 @@ final class DiskCleanupTests: XCTestCase {
         XCTAssertEqual(cleaner.lastReport()?.volumeFree, before.map { $0 + result.freed })
     }
 
+    func sqlite(_ path: URL, _ sql: String) throws {
+        try FileManager.default.createDirectory(at: path.deletingLastPathComponent(), withIntermediateDirectories: true)
+        let process = Process()
+        process.executableURL = URL(fileURLWithPath: "/usr/bin/sqlite3")
+        process.arguments = [path.path, sql]
+        try process.run(); process.waitUntilExit()
+        XCTAssertEqual(process.terminationStatus, 0)
+    }
+
+    func testMessagesOnlyRemovesUnusedCopiesThatAreInICloud() throws {
+        let big = String(repeating: "m", count: 20_000)
+        // In iCloud, not downloaded, its own pointer empty: the old copy can go.
+        try file("Library/Messages/Attachments/aa/01/AAAA0000-0000-0000-0000-000000000001/IMG_1.PNG", big)
+        // In iCloud but Messages's own copy is here: in use, stays.
+        try file("Library/Messages/Attachments/aa/02/AAAA0000-0000-0000-0000-000000000002/IMG_2.PNG", big)
+        try file("Library/Messages/Attachments/bb/02/at_0_B2/IMG_2.PNG", big)
+        // Not synced: the only copy, stays.
+        try file("Library/Messages/Attachments/aa/03/AAAA0000-0000-0000-0000-000000000003/IMG_3.PNG", big)
+        let homePath = home.path
+        try sqlite(home.appendingPathComponent("Library/Messages/chat.db"), """
+            CREATE TABLE attachment (original_guid TEXT, filename TEXT, ck_sync_state INTEGER, transfer_state INTEGER);
+            INSERT INTO attachment VALUES ('AAAA0000-0000-0000-0000-000000000001', '\(homePath)/Library/Messages/Attachments/cc/01/at_0_C1/IMG_1.PNG', 1, 0);
+            INSERT INTO attachment VALUES ('AAAA0000-0000-0000-0000-000000000002', '\(homePath)/Library/Messages/Attachments/bb/02/at_0_B2/IMG_2.PNG', 1, 0);
+            INSERT INTO attachment VALUES ('AAAA0000-0000-0000-0000-000000000003', NULL, 0, 0);
+            """)
+        var cleaner = self.cleaner()
+        cleaner.hasFullDiskAccess = { true }
+        cleaner.messagesInICloud = { true }
+        let item = try XCTUnwrap(cleaner.scan().items.first { $0.id == "messages-icloud" })
+        XCTAssertEqual(item.paths.map { URL(fileURLWithPath: $0).lastPathComponent }, ["AAAA0000-0000-0000-0000-000000000001"])
+        XCTAssertEqual(item.bundleID, "com.apple.MobileSMS", "waits while Messages is open")
+
+        cleaner.messagesInICloud = { false }
+        XCTAssertNil(cleaner.scan().items.first { $0.id == "messages-icloud" }, "with Messages in iCloud off, nothing goes")
+    }
+
+    func testMailOnlyRemovesAttachmentsOfServerAccounts() throws {
+        let big = String(repeating: "a", count: 20_000)
+        try file("Library/Mail/V10/IMAP-1/INBOX.mbox/X/Data/1/Attachments/5/2/report.pdf", big)
+        try file("Library/Mail/V10/IMAP-1/Drafts.mbox/X/Data/1/Attachments/6/2/draft.pdf", big)
+        try file("Library/Mail/V10/POP-1/INBOX.mbox/X/Data/1/Attachments/7/2/only-here.pdf", big)
+        try file("Library/Mail/V10/LOCAL/Mine.mbox/X/Data/1/Attachments/8/2/mine.pdf", big)
+        try sqlite(home.appendingPathComponent("Library/Accounts/Accounts4.sqlite"), """
+            CREATE TABLE ZACCOUNTTYPE (Z_PK INTEGER, ZIDENTIFIER TEXT);
+            CREATE TABLE ZACCOUNT (ZIDENTIFIER TEXT, ZACCOUNTTYPE INTEGER);
+            INSERT INTO ZACCOUNTTYPE VALUES (1, 'com.apple.account.IMAP'), (2, 'com.apple.account.POP'), (3, 'com.apple.account.OnMyDevice');
+            INSERT INTO ZACCOUNT VALUES ('IMAP-1', 1), ('POP-1', 2), ('LOCAL', 3);
+            """)
+        var cleaner = self.cleaner()
+        cleaner.hasFullDiskAccess = { true }
+        let item = try XCTUnwrap(cleaner.scan().items.first { $0.id == "mail-attachments" })
+        XCTAssertEqual(item.paths.count, 1)
+        XCTAssertTrue(item.paths[0].hasSuffix("IMAP-1/INBOX.mbox/X/Data/1/Attachments"), "drafts, POP and local mailboxes stay")
+        XCTAssertEqual(item.bundleID, "com.apple.mail")
+        XCTAssertTrue(item.removable)
+    }
+
 }

@@ -57,6 +57,7 @@ struct ReviewView: View {
     @State private var sharing = false
     /// A header chip that was clicked: only its sections show, opened.
     @State private var filter: ReviewFilter?
+    @State private var confirmDiskTrash = false
 
     var body: some View {
         ZStack(alignment: .bottom) {
@@ -226,6 +227,9 @@ struct ReviewView: View {
         return list
     }
 
+    /// Ticked items in Free Up Space that Apply can move to the Trash.
+    private var diskReady: Bool { !model.selectedDiskItems.isEmpty && model.trashingDisk.isEmpty && !model.scanningDisk }
+
     private var footer: some View {
         HStack(spacing: 10) {
             Group {
@@ -245,6 +249,9 @@ struct ReviewView: View {
                     Text(model.progress ?? "Checking Homebrew…").lineLimit(1)
                 } else if let error = model.actionError ?? model.errorMessage {
                     Label(error, systemImage: "exclamationmark.triangle.fill").foregroundStyle(Color.warning).lineLimit(2)
+                } else if !model.selectedDiskItems.isEmpty {
+                    Label("Apply moves \(DiskCleaner.format(model.selectedDiskItems.reduce(Int64(0)) { $0 + $1.bytes })) you ticked in Free Up Space to the Trash",
+                          systemImage: "internaldrive").lineLimit(2)
                 } else if model.canApply {
                     Label("A restore point is saved first", systemImage: "clock.arrow.circlepath").lineLimit(1)
                 } else {
@@ -259,10 +266,19 @@ struct ReviewView: View {
                 Button("Undo") { model.undo() }.glassButton().disabled(model.isApplying)
             }
             Button("Close") { ReviewWindow.shared.close() }.glassButton().keyboardShortcut(.cancelAction)
-            Button("Apply") { model.apply() }
+            Button("Apply") {
+                if model.canApply { model.apply() }
+                if diskReady { confirmDiskTrash = true }
+            }
                 .primaryGlassButton()
                 .keyboardShortcut(.defaultAction)
-                .disabled(!model.canApply)
+                .disabled(!model.canApply && !diskReady)
+        }
+        .confirmationDialog("Move \(model.selectedDiskItems.count) item\(model.selectedDiskItems.count == 1 ? "" : "s") to the Trash?",
+                            isPresented: $confirmDiskTrash) {
+            Button("Move to Trash", role: .destructive) { model.moveToTrash(model.selectedDiskItems) }
+        } message: {
+            Text("What you ticked in Free Up Space, \(DiskCleaner.format(model.selectedDiskItems.reduce(Int64(0)) { $0 + $1.bytes })). You can put it back from the Trash, and the space comes back when you empty it. Anything whose app is open waits until you quit it.")
         }
         .controlSize(.large)
         .padding(.horizontal, 16)

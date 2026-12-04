@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.1.2
+
+- **Mail and Messages, removable when they're synced:** Free Up Space now lists Mail attachments from IMAP and Exchange accounts, which your mail server keeps (Mail downloads one again when you open it), and old copies of Messages attachments that are in iCloud, which Messages itself no longer uses. Mailboxes kept only on this Mac, POP accounts, drafts, the outbox, and every attachment when Messages in iCloud is off stay. Each waits until you quit Mail or Messages, and goes to the Trash first.
+- **Apply moves what you ticked:** the Apply button in the sync window now moves what you ticked in Free Up Space to the Trash (it asks first), so it's no longer greyed out with Nothing to apply.
+- **Empty Trash and the other buttons work during a scan,** and the Trash's size is measured again each time you open the menu.
+
 ## 1.1.1
 
 - **Empty Trash, right there:** moving things to the Trash doesn't free space until it's emptied, so Free Up Space now says how much is in the Trash and has an Empty Trash button (it asks first). Also `macsync clean --empty-trash`.

@@ -8,7 +8,7 @@ extension AppModel {
         // The screenshot build shows made-up items and never looks at the disk.
         if ProcessInfo.processInfo.environment["MACSYNC_UI_PROBE"] != nil { return }
         if cleanupReport == nil, let report = engine.cleaner.lastReport() { show(report, resetSelection: true) }
-        if !scanningDisk, trashingDisk.isEmpty, engine.cleaner.isDue() { scanDisk() }
+        if !scanningDisk, trashingDisk.isEmpty, engine.cleaner.isDue() { scanDisk() } else { refreshTrash() }
     }
 
     func scanDisk() {
@@ -51,7 +51,7 @@ extension AppModel {
                 NSWorkspace.shared.openApplication(at: app, configuration: NSWorkspace.OpenConfiguration())
             }
         case .emptyTrash, .removeOldSimulators:
-            guard !scanningDisk, trashingDisk.isEmpty else { return }
+            guard !trashingDisk.contains(item.id) else { return }
             trashingDisk.insert(item.id)
             diskProgress = action == .emptyTrash ? "Emptying the Trash…" : "Removing old simulators…"
             let cleaner = engine.cleaner
@@ -66,6 +66,16 @@ extension AppModel {
                 if action == .removeOldSimulators { scanDisk() }
                 else if let report = cleaner.lastReport() { show(report, resetSelection: false) }
             }
+        }
+    }
+
+    /// The Trash's size changes outside MacSync too: measured again whenever the menu opens.
+    func refreshTrash() {
+        guard !scanningDisk, trashingDisk.isEmpty, cleanupReport != nil else { return }
+        let cleaner = engine.cleaner
+        Task {
+            guard let report = await Blocking({ cleaner.refreshTrash() }).value, !scanningDisk, trashingDisk.isEmpty else { return }
+            show(report, resetSelection: false)
         }
     }
 

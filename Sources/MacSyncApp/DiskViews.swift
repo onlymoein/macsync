@@ -39,9 +39,9 @@ struct DiskPanel: View {
                             Label("\(DiskCleaner.format(trash.bytes)) is in the Trash. The space comes back when it's emptied.", systemImage: "trash")
                                 .font(.callout)
                             Spacer(minLength: 6)
-                            Button("Empty Trash") { confirmEmpty = true }
+                            Button(model.trashingDisk.contains("trash") ? "Emptying…" : "Empty Trash") { confirmEmpty = true }
                                 .primaryGlassButton().controlSize(.small)
-                                .disabled(model.scanningDisk || !model.trashingDisk.isEmpty)
+                                .disabled(model.trashingDisk.contains("trash"))
                         }
                     }
                     ForEach(model.diskActionFailures, id: \.self) { Text($0).font(.caption).foregroundStyle(Color.warning) }
@@ -242,7 +242,7 @@ private struct DiskItemRow: View {
                         if action == .emptyTrash { confirmEmpty = true } else { model.perform(action, on: item) }
                     }
                     .glassButton().controlSize(.small)
-                    .disabled(model.scanningDisk || !model.trashingDisk.isEmpty)
+                    .disabled(model.trashingDisk.contains(item.id))
                 }
                 if !item.paths.isEmpty {
                     Button { model.revealInFinder(item) } label: { Image(systemName: "magnifyingglass") }

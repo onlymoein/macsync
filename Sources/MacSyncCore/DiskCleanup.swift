@@ -1,6 +1,7 @@
 import AppKit
 import CryptoKit
 import Foundation
+import SQLite3
 
 /// What a found item is. The order is the order they're shown in.
 public enum CleanupKind: String, Codable, CaseIterable, Identifiable {
@@ -190,6 +191,10 @@ public struct DiskCleaner {
     var appExists: (String) -> Bool = { NSWorkspace.shared.urlForApplication(withBundleIdentifier: $0) != nil }
     var isRunning: (String) -> Bool = { !NSRunningApplication.runningApplications(withBundleIdentifier: $0).isEmpty }
     var hasFullDiskAccess: () -> Bool = DiskCleaner.checkFullDiskAccess
+    /// Messages in iCloud is on: what Messages synced is in iCloud, not only here.
+    var messagesInICloud: () -> Bool = {
+        UserDefaults(suiteName: "com.apple.madrid")?.bool(forKey: "CloudKitSyncingEnabled") == true
+    }
     /// Moves one item to the Trash. Tests move it into a folder of their own.
     var trash: (URL) throws -> Void = { try FileManager.default.trashItem(at: $0, resultingItemURL: nil) }
     var now: () -> Date = Date.init
@@ -685,26 +690,14 @@ public struct DiskCleaner {
                                             + ". Keep the newest backup of a device you still use.",
                                          paths: [url.path], bytes: bytes, safety: .review, modified: date ?? modified))
             }
-            let attachments = library.appendingPathComponent("Messages/Attachments")
-            let (bytes, _) = measure(attachments)
-            if bytes >= limits.cache {
-                items.append(CleanupItem(kind: .systemData, name: "Messages attachments",
-                                         detail: "Photos and files from your conversations. System Settings lists the biggest so you can remove them, or have Messages keep messages for less time.",
-                                         paths: [], bytes: bytes, safety: .info, action: .storageSettings, id: "messages-attachments"))
-            }
+            items += messagesItems()
             let docker = library.appendingPathComponent("Containers/com.docker.docker/Data/vms/0/data/Docker.raw")
             if let size = (try? docker.resourceValues(forKeys: [.totalFileAllocatedSizeKey]))?.totalFileAllocatedSize, size > 0 {
                 items.append(CleanupItem(kind: .systemData, name: "Docker's disk",
                                          detail: "Where Docker keeps images and containers. Make it smaller in Docker Desktop, under Resources.",
                                          paths: [], bytes: Int64(size), safety: .info, action: .openDocker, id: "docker-disk"))
             }
-            let mail = library.appendingPathComponent("Mail")
-            let (mailBytes, _) = measure(mail)
-            if mailBytes >= limits.largeFile {
-                items.append(CleanupItem(kind: .systemData, name: "Mail",
-                                         detail: "Your mail and its attachments, kept on this Mac. System Settings lists the big attachments, or have Mail keep fewer.",
-                                         paths: [], bytes: mailBytes, safety: .info, action: .storageSettings, id: "mail"))
-            }
+            items += mailItems()
         }
         if let wallpapers = wallpaperItem() { items.append(wallpapers) }
         let (trashBytes, _) = measure(trashFolder)
@@ -717,6 +710,123 @@ public struct DiskCleaner {
                                      paths: [], bytes: 0, safety: .info, id: "snapshots"))
         }
         return items
+    }
+
+    // MARK: Messages and Mail
+
+    /// Messages attachments that are in iCloud and that Messages itself no longer keeps here.
+    ///
+    /// With Messages in iCloud, an attachment Messages has synced (`ck_sync_state` 1) and marked as
+    /// not downloaded (`transfer_state` 0) is fetched from iCloud when it's opened. Messages often
+    /// leaves an older copy of it behind, in a folder named for the attachment's original ID. Only
+    /// those copies go: Messages doesn't use them, and iCloud has the attachment. Anything Messages
+    /// points to, anything not synced, and everything when Messages in iCloud is off stays.
+    func messagesItems() -> [CleanupItem] {
+        let messages = library.appendingPathComponent("Messages")
+        let attachments = messages.appendingPathComponent("Attachments")
+        let (total, _) = measure(attachments)
+        guard total >= limits.cache else { return [] }
+        var leftover: [String] = []
+        var leftoverBytes: Int64 = 0
+        var newest: Date?
+        if messagesInICloud() {
+            let rows = Self.query(messages.appendingPathComponent("chat.db").path,
+                                  "SELECT original_guid, filename FROM attachment WHERE ck_sync_state = 1 AND transfer_state = 0 AND original_guid IS NOT NULL")
+            var cloudOnly: [String: String?] = [:]
+            for row in rows { if let guid = row[0] { cloudOnly[guid.uppercased()] = row[1] } }
+            // Attachments/xx/yy/<original id>/file
+            for first in (try? fm.contentsOfDirectory(atPath: attachments.path)) ?? [] {
+                let firstURL = attachments.appendingPathComponent(first)
+                for second in (try? fm.contentsOfDirectory(atPath: firstURL.path)) ?? [] {
+                    let secondURL = firstURL.appendingPathComponent(second)
+                    for folder in (try? fm.contentsOfDirectory(atPath: secondURL.path)) ?? [] {
+                        guard let pointer = cloudOnly[folder.uppercased()] else { continue }
+                        // Messages's own copy is there after all: it's in use.
+                        if let pointer, fm.fileExists(atPath: (pointer as NSString).expandingTildeInPath) { continue }
+                        let url = secondURL.appendingPathComponent(folder)
+                        guard isRealFolder(url) else { continue }
+                        let (bytes, modified) = measure(url)
+                        leftover.append(url.path)
+                        leftoverBytes += bytes
+                        if let modified, modified > (newest ?? .distantPast) { newest = modified }
+                    }
+                }
+            }
+        }
+        var items: [CleanupItem] = []
+        if leftoverBytes >= limits.cache {
+            items.append(CleanupItem(kind: .systemData, name: "Messages attachments in iCloud",
+                                     detail: "Old copies of attachments Messages already keeps in iCloud. Messages doesn't use these copies: it downloads an attachment from iCloud when you open it. Nothing is removed from iCloud or your other devices.",
+                                     paths: leftover.sorted(), bytes: leftoverBytes, safety: .safe, modified: newest,
+                                     bundleID: "com.apple.MobileSMS", id: "messages-icloud"))
+        }
+        let rest = total - leftoverBytes
+        if rest >= limits.largeFile {
+            items.append(CleanupItem(kind: .systemData, name: "Messages attachments",
+                                     detail: messagesInICloud()
+                                        ? "Attachments Messages shows from this Mac. They stay, so nothing breaks in your conversations. System Settings lists the biggest if you want to remove some everywhere."
+                                        : "Messages in iCloud is off, so these are the only copies on this Mac and they stay. Turn it on in Messages › Settings › iMessage, or remove the biggest in System Settings.",
+                                     paths: [], bytes: rest, safety: .info, action: .storageSettings, id: "messages-attachments"))
+        }
+        return items
+    }
+
+    /// Account types whose mail lives on a server: Mail downloads it again when it's needed.
+    static let serverMailTypes: Set<String> = ["com.apple.account.IMAP", "com.apple.account.Exchange"]
+
+    /// Attachments Mail downloaded from IMAP and Exchange accounts. The server keeps every one,
+    /// and Mail downloads an attachment again when you open its message. Mailboxes kept only on
+    /// this Mac, POP accounts, drafts and the outbox are never touched.
+    func mailItems() -> [CleanupItem] {
+        let mail = library.appendingPathComponent("Mail")
+        let versions = ((try? fm.contentsOfDirectory(atPath: mail.path)) ?? []).filter { $0.hasPrefix("V") && Int($0.dropFirst()) != nil }
+        guard let version = versions.max(by: { Int($0.dropFirst())! < Int($1.dropFirst())! }) else { return [] }
+        let root = mail.appendingPathComponent(version)
+        let rows = Self.query(library.appendingPathComponent("Accounts/Accounts4.sqlite").path,
+                              "SELECT a.ZIDENTIFIER, t.ZIDENTIFIER FROM ZACCOUNT a JOIN ZACCOUNTTYPE t ON a.ZACCOUNTTYPE = t.Z_PK")
+        var onServer = Set<String>()
+        for row in rows { if let id = row[0], let type = row[1], Self.serverMailTypes.contains(type) { onServer.insert(id.uppercased()) } }
+        var paths: [String] = []
+        var bytes: Int64 = 0
+        var newest: Date?
+        for account in (try? fm.contentsOfDirectory(atPath: root.path)) ?? [] where onServer.contains(account.uppercased()) {
+            let accountURL = root.appendingPathComponent(account)
+            guard let walker = fm.enumerator(at: accountURL, includingPropertiesForKeys: [.isDirectoryKey], options: [],
+                                             errorHandler: { _, _ in true }) else { continue }
+            for case let url as URL in walker {
+                let name = url.lastPathComponent.lowercased()
+                if name.hasSuffix(".mbox"), name.contains("draft") || name.contains("outbox") { walker.skipDescendants(); continue }
+                guard url.lastPathComponent == "Attachments", isRealFolder(url) else { continue }
+                walker.skipDescendants()
+                let measured = measure(url)
+                guard measured.bytes > 0 else { continue }
+                paths.append(url.path)
+                bytes += measured.bytes
+                if let date = measured.modified, date > (newest ?? .distantPast) { newest = date }
+            }
+        }
+        guard bytes >= limits.cache else { return [] }
+        return [CleanupItem(kind: .systemData, name: "Mail attachments on the server",
+                            detail: "Attachments Mail downloaded from your IMAP and Exchange accounts. Your mail server keeps every one, and Mail downloads one again when you open its message. Mailboxes kept only on this Mac, drafts and the outbox stay. To stop Mail downloading them all again, set Download Attachments to Recent in Mail › Settings › Accounts.",
+                            paths: paths.sorted(), bytes: bytes, safety: .review, modified: newest, bundleID: "com.apple.mail", id: "mail-attachments")]
+    }
+
+    /// Rows from a database read-only, as text. Empty if it can't be opened.
+    static func query(_ path: String, _ sql: String) -> [[String?]] {
+        var db: OpaquePointer?
+        guard sqlite3_open_v2(path, &db, SQLITE_OPEN_READONLY, nil) == SQLITE_OK else { sqlite3_close(db); return [] }
+        defer { sqlite3_close(db) }
+        sqlite3_busy_timeout(db, 3000)
+        var statement: OpaquePointer?
+        guard sqlite3_prepare_v2(db, sql, -1, &statement, nil) == SQLITE_OK else { return [] }
+        defer { sqlite3_finalize(statement) }
+        var rows: [[String?]] = []
+        while sqlite3_step(statement) == SQLITE_ROW {
+            rows.append((0..<sqlite3_column_count(statement)).map { column in
+                sqlite3_column_text(statement, column).map { String(cString: $0) }
+            })
+        }
+        return rows
     }
 
     public var trashFolder: URL { home.appendingPathComponent(".Trash") }
@@ -761,11 +871,24 @@ public struct DiskCleaner {
         if var report = lastReport() {
             report.items.removeAll { $0.id == "trash" }
             let left = measure(trashFolder).bytes
-            if left > 0 { report.items.append(trashItem(left)) }
+            if left >= 1_000_000 { report.items.append(trashItem(left)) }
             if let free = report.volumeFree { report.volumeFree = free + freed }
             save(report)
         }
         return (freed, failures)
+    }
+
+    /// Measures the Trash again and updates the saved report, so its size is current without a whole scan.
+    @discardableResult
+    public func refreshTrash() -> CleanupReport? {
+        guard var report = lastReport() else { return nil }
+        let bytes = measure(trashFolder).bytes
+        let before = report.items.first { $0.id == "trash" }?.bytes ?? 0
+        guard (bytes >= 1_000_000 ? bytes : 0) != before else { return report }
+        report.items.removeAll { $0.id == "trash" }
+        if bytes >= 1_000_000 { report.items.append(trashItem(bytes)) }
+        save(report)
+        return report
     }
 
     /// Simulators for iOS versions that aren't installed. Returns false if Xcode's tool failed.
