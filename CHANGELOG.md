@@ -1,5 +1,10 @@
 # Changelog
 
+## 2.0.5
+
+- **Free Up Space counts what you'll really free:** the headline, the menu and the Summary tile counted every Mail and Messages attachment, even with "A month or older" picked. They now count only what each item's age choice frees.
+- **Waiting attachments stay waiting:** moving Mail's attachments made MacSync forget the Messages ones still waiting for Messages to quit, so they never moved. They now keep waiting, and move as soon as Messages quits.
+
 ## 2.0.4
 
 - **Quit Mail and Move tells you what it's doing:** the row says "Quitting Mail…" while it works. If Mail or Messages is still open after 10 seconds (asking about a draft, say), it's brought forward so you can answer, and the window says so; what's waiting moves to the Trash the moment it quits.
