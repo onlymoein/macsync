@@ -134,10 +134,18 @@ extension AppModel {
         guard !upgrading else { return }
         upgrading = true
         let upgrader = engine.upgrader
+        // The list from the last check gives the bar its steps: "2 of 5 · netlify-cli".
+        let items = upgradeReport?.outdated ?? []
+        let ids = Dictionary(items.map { ($0.name, $0.token) }, uniquingKeysWith: { a, _ in a })
+        if !items.isEmpty { work["brew"] = WorkProgress(verb: "Updating", names: items.map(\.name)) }
         Task {
             let report = await Blocking { upgrader.upgradeAll { message in
-                Task { @MainActor [weak self] in self?.progress = message }
+                Task { @MainActor [weak self] in
+                    if self?.work["brew"] != nil { self?.advance("brew", message: message, ids: ids) } else { self?.progress = message }
+                }
             } }.value
+            work["brew"] = nil
+            workCurrent["brew"] = nil
             upgrading = false
             progress = nil
             upgradeReport = report

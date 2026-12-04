@@ -256,10 +256,11 @@ struct ReviewView: View {
                         Text(job.line(at: time.date)).lineLimit(2).truncationMode(.middle)
                     }
                 }
-            } else if model.isApplying || model.upgrading {
-                HStack(spacing: 6) {
-                    ProgressView().controlSize(.small)
-                    Text(model.progress ?? (model.isApplying ? "Applying…" : "Checking Homebrew…")).lineLimit(2)
+            } else if model.isBusy {
+                // No count to fill against (a sync, a check, an apply): the bar keeps moving.
+                VStack(alignment: .leading, spacing: 4) {
+                    ProgressView().progressViewStyle(.linear)
+                    Text(model.busyLine ?? "Working…").lineLimit(2).truncationMode(.middle)
                 }
             } else if let error = model.actionError ?? model.errorMessage {
                 Label(error, systemImage: "exclamationmark.triangle.fill").foregroundStyle(Color.warning).lineLimit(3)
