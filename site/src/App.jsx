@@ -158,10 +158,7 @@ function Hero() {
     <section className="hero" id="top">
       <div className="hero-copy">
         <a className="pill-link" href={version ? c.releaseNotes(version) : c.links.changelog}>
-          <Glass className="pill"><span className="pill-dot" />{version ? `MacSync ${version} is out: see what's new` : "See what's new"} <span aria-hidden="true">→</span></Glass>
-        </a>
-        <a className="pill-link pill-new" href="#space">
-          <Glass className="pill"><span className="pill-tag">New</span>Free Up Space: get back gigabytes, safely <span aria-hidden="true">→</span></Glass>
+          <Glass className="pill"><span className="pill-tag">New</span>{version ? `MacSync ${version.replace(/\.0$/, "")}: a new window, built like Apple's apps` : "See what's new"} <span aria-hidden="true">→</span></Glass>
         </a>
         <h1>Every Mac,<br /><span className="grad">set up the same.</span></h1>
         <p className="hero-lead">
