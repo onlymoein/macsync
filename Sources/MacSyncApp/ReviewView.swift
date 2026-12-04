@@ -1827,7 +1827,7 @@ private struct SettingsMatchPanel: View {
                 }
                 .padding(14)
                 .glassPanel()
-                Text("Switch one off to keep it to this Mac, then press Apply. Change a setting in System Settings on any Mac and the others offer it here.")
+                Text("Switch one off to keep it to this Mac, then press Apply. Change a setting in System Settings on any Mac and the others offer it here. \"Not changed\" means nobody changed it on this Mac, so it works the way macOS comes.")
                     .font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
                     .padding(.horizontal, 4)
             }

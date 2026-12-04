@@ -228,45 +228,55 @@ struct FilesPanel: View {
         .opacity(on ? 1 : 0.5)
     }
 
+    /// Files held back for a secret: a white box like the others, its first row opening the list.
     private var keptList: some View {
         VStack(alignment: .leading, spacing: 8) {
-            Button { withAnimation(.easeInOut(duration: 0.2)) { keptOpen.toggle() } } label: {
-                HStack(spacing: 8) {
-                    Image(systemName: "chevron.right").font(.caption.weight(.bold)).foregroundStyle(.secondary)
-                        .rotationEffect(.degrees(keptOpen ? 90 : 0)).frame(width: 12)
-                    SettingsTile(symbol: "key.fill", color: .orange, size: 20)
-                    Text("Kept on this Mac").font(.headline)
-                    Text("\(kept.count) with a key, token or password").font(.callout).foregroundStyle(.secondary)
-                    Spacer(minLength: 0)
-                }
-                .contentShape(Rectangle())
-            }
-            .buttonStyle(.plain)
-            .accessibilityLabel(keptOpen ? "Hide files kept on this Mac" : "Show files kept on this Mac")
-            if keptOpen {
-            RowsBox(kept, id: \.id) { file in
-                Group {
-                    let full = NSString(string: file.path).expandingTildeInPath
+            VStack(spacing: 0) {
+                Button { withAnimation(.easeInOut(duration: 0.2)) { keptOpen.toggle() } } label: {
                     HStack(spacing: 10) {
+                        Image(systemName: "chevron.right").font(.caption.weight(.bold)).foregroundStyle(.secondary)
+                            .rotationEffect(.degrees(keptOpen ? 90 : 0)).frame(width: 14)
+                        RowIcon(symbol: "key.fill", tint: .orange)
                         VStack(alignment: .leading, spacing: 1) {
-                            Text((file.path as NSString).lastPathComponent).font(.body.weight(.medium)).lineLimit(1)
-                            Text(shortPath((file.path as NSString).deletingLastPathComponent) + " · " + file.reason)
-                                .font(.caption).foregroundStyle(.secondary).lineLimit(1).truncationMode(.middle)
+                            Text("Kept on this Mac").font(.body.weight(.medium))
+                            Text("\(kept.count) file\(kept.count == 1 ? "" : "s") with a key, token or password, never sent")
+                                .font(.caption).foregroundStyle(.secondary)
                         }
-                        .help(file.path)
-                        Spacer(minLength: 8)
-                        Button { NSWorkspace.shared.activateFileViewerSelecting([URL(fileURLWithPath: full)]) } label: {
-                            Image(systemName: "magnifyingglass")
+                        Spacer(minLength: 0)
+                    }
+                    .padding(.horizontal, 12).padding(.vertical, 8)
+                    .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel(keptOpen ? "Hide files kept on this Mac" : "Show files kept on this Mac")
+                if keptOpen {
+                    ForEach(kept) { file in
+                        let full = NSString(string: file.path).expandingTildeInPath
+                        HStack(spacing: 10) {
+                            VStack(alignment: .leading, spacing: 1) {
+                                Text((file.path as NSString).lastPathComponent).lineLimit(1)
+                                Text(shortPath((file.path as NSString).deletingLastPathComponent) + " · " + file.reason)
+                                    .font(.caption).foregroundStyle(.secondary).lineLimit(1).truncationMode(.middle)
+                            }
+                            .help(file.path)
+                            Spacer(minLength: 8)
+                            Button { NSWorkspace.shared.activateFileViewerSelecting([URL(fileURLWithPath: full)]) } label: {
+                                Image(systemName: "magnifyingglass")
+                            }
+                            .buttonStyle(.plain).foregroundStyle(.secondary).help("Show in Finder")
                         }
-                        .buttonStyle(.plain).foregroundStyle(.secondary).help("Show in Finder")
+                        .padding(.leading, 60).padding(.trailing, 12).padding(.vertical, 7)
+                        .overlay(alignment: .top) { Divider().padding(.leading, 60) }
                     }
                 }
             }
-            Text("To share one, move the secret into a file MacSync never copies (like ~/.zshrc.local or ~/.secrets) and load it from there.")
-                .font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true).padding(.horizontal, 4)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .insetGroup()
+            if keptOpen {
+                Text("To share one, move the secret into a file MacSync never copies (like ~/.zshrc.local or ~/.secrets) and load it from there.")
+                    .font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true).padding(.horizontal, 4)
             }
         }
-        .padding(.top, 4)
     }
 
     private var sharedList: some View {
@@ -691,7 +701,6 @@ struct UpdatesPanel: View {
 struct AIAppsPanel: View {
     @ObservedObject var model: AppModel
     @AppStorage("review.ai.open") private var open = false
-    @AppStorage("review.ai.missing.open") private var showMissing = false
 
     private var missing: [AIAppStatus] { model.aiApps.filter { !$0.isInstalled } }
     private var installed: [AIAppStatus] { model.aiApps.filter(\.isInstalled) }
@@ -719,20 +728,12 @@ struct AIAppsPanel: View {
                 Text("Homebrew apps install by themselves; App Store apps open their page. Installed on all Macs, an app is offered on your other Macs too, and Updates keeps it current.")
                     .font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
                 if !installed.isEmpty {
-                    Text("On this Mac").font(.caption.weight(.semibold)).foregroundStyle(.secondary).textCase(.uppercase)
-                    ForEach(installed) { row($0) }
+                    Text("On this Mac").font(.headline).padding(.leading, 2).padding(.top, 4)
+                    RowsBox(installed, id: \.id) { row($0) }
                 }
                 if !missing.isEmpty {
-                    Button { withAnimation { showMissing.toggle() } } label: {
-                        HStack(spacing: 6) {
-                            Image(systemName: "chevron.right").font(.caption.weight(.bold))
-                                .rotationEffect(.degrees(showMissing ? 90 : 0))
-                            Text("Not on this Mac yet (\(missing.count))").font(.caption.weight(.semibold)).textCase(.uppercase)
-                        }
-                        .foregroundStyle(.secondary).contentShape(Rectangle())
-                    }
-                    .buttonStyle(.plain).padding(.top, 4)
-                    if showMissing { ForEach(missing) { row($0) } }
+                    Text("Not on this Mac yet").font(.headline).padding(.leading, 2).padding(.top, 4)
+                    RowsBox(missing, id: \.id) { row($0) }
                 }
             }
         }
@@ -783,6 +784,5 @@ struct AIAppsPanel: View {
                 .menuStyle(.button).fixedSize().controlSize(.small)
             }
         }
-        .padding(.horizontal, 8).padding(.vertical, 3)
     }
 }

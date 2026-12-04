@@ -158,7 +158,7 @@ final class ExtrasTests: XCTestCase {
     func testHotCornersReadAsNames() {
         XCTAssertEqual(SettingsCatalog.describe("com.apple.dock|wvous-tl-corner", .int(2)), "Mission Control")
         XCTAssertEqual(SettingsCatalog.describe("com.apple.dock|wvous-tl-modifier", .int(1_048_576)), "⌘")
-        XCTAssertEqual(SettingsCatalog.describe("x|y", nil), "As macOS sets it")
+        XCTAssertEqual(SettingsCatalog.describe("x|y", nil), "Not changed")
         XCTAssertEqual(SettingsCatalog.describe("com.apple.finder|ShowPathbar", nil), "Off")
         XCTAssertEqual(SettingsCatalog.describe("com.apple.dock|wvous-tl-corner", nil), "Nothing")
         XCTAssertEqual(SettingsCatalog.describe("com.apple.finder|FXPreferredViewStyle", .string("Nlsv")), "List")

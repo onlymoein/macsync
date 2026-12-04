@@ -181,7 +181,7 @@ public enum SettingsCatalog {
         // Never changed on this Mac: say what macOS does then, not a word that means nothing to people.
         guard let value else {
             if id.contains("|wvous-") { return id.hasSuffix("-corner") ? "Nothing" : "No key" }
-            return factory[id] ?? "As macOS sets it"
+            return factory[id] ?? "Not changed"
         }
         if case .bool(let on) = value { return on ? "On" : "Off" }
         if case .string(let text) = value, let name = names[id]?[text] { return name }
@@ -244,6 +244,12 @@ public enum SettingsCatalog {
         "com.apple.screencapture|location": "Desktop",
         "com.apple.screencapture|type": "PNG",
         "com.apple.screencapture|disable-shadow": "Off",
+        "NSGlobalDomain|KeyRepeat": "Normal",
+        "NSGlobalDomain|InitialKeyRepeat": "Normal",
+        "NSGlobalDomain|AppleKeyboardUIMode": "Off",
+        "NSGlobalDomain|AppleFnUsageType": "Emoji & Symbols",
+        "NSGlobalDomain|com.apple.trackpad.scaling": "Normal",
+        "NSGlobalDomain|com.apple.mouse.scaling": "Normal",
     ]
 
     /// What macOS stores, in the words System Settings uses.
