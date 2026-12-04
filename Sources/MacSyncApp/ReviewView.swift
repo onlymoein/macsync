@@ -127,7 +127,7 @@ enum ReviewPage: String, CaseIterable, Identifiable, Hashable {
         switch self {
         case .summary: return "What's waiting on this Mac, and one click to sync it all."
         case .preferences: return "How and when MacSync syncs and updates."
-        case .macs: return "Your other Macs that keep the same setup, and how each one is doing."
+        case .macs: return "The Macs that keep the same setup, and how each one is doing."
         case .dock: return "The same apps, in the same order, in every Mac's Dock."
         case .apps: return "Apps and tools your other Macs have, and ones you removed from all of them."
         case .creative: return "ArtCraft and Adobe apps, installed and kept current on every Mac."

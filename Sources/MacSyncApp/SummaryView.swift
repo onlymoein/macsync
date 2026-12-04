@@ -292,12 +292,12 @@ struct MacsRow: View {
     }
 }
 
-/// The other Macs that sync (this one is the row above): what each runs, when it last saved, and whether it's caught up.
+/// Every Mac that syncs, this one first: what each runs, when it last saved, and whether it's caught up.
 struct MacsPage: View {
     @ObservedObject var model: AppModel
 
     var body: some View {
-        let machines = (model.overview?.machines ?? []).filter { !$0.isThisMac }.sorted { $0.name < $1.name }
+        let machines = (model.overview?.machines ?? []).sorted { ($0.isThisMac ? 0 : 1, $0.name) < ($1.isThisMac ? 0 : 1, $1.name) }
         VStack(alignment: .leading, spacing: 22) {
             VStack(spacing: 0) {
                 ForEach(Array(machines.enumerated()), id: \.element.id) { index, mac in
@@ -306,7 +306,7 @@ struct MacsPage: View {
                         .overlay(alignment: .top) { if index > 0 { Divider().padding(.leading, 60) } }
                 }
                 if machines.isEmpty {
-                    Text("No other Macs yet. Add one below.").foregroundStyle(.secondary)
+                    Text("No Macs saved yet. Press Sync Now to save this one.").foregroundStyle(.secondary)
                         .frame(maxWidth: .infinity, alignment: .leading).padding(14)
                 }
             }
