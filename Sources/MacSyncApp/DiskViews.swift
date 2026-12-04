@@ -155,9 +155,10 @@ private struct DiskKindGroup: View {
     var body: some View {
         let removable = items.filter(\.removable)
         let ticked = removable.filter { model.diskSelection.contains($0.id) }
-        // What can go with each item's age choice, so the total matches the rows under it.
-        let bytes = removable.isEmpty ? items.reduce(Int64(0)) { $0 + $1.bytes }
-            : removable.reduce(Int64(0)) { $0 + $1.limited(to: model.diskAge($1)).bytes }
+        // Only what can go, with each item's age choice: rows MacSync can't move (shown only so
+        // you know what takes space) never count toward a total.
+        let bytes = removable.reduce(Int64(0)) { $0 + $1.limited(to: model.diskAge($1)).bytes }
+        let shownOnly = items.count - removable.count
         VStack(alignment: .leading, spacing: 4) {
             HStack(spacing: 10) {
                 if removable.isEmpty {
@@ -187,7 +188,9 @@ private struct DiskKindGroup: View {
                         Spacer(minLength: 8)
                         VStack(alignment: .trailing, spacing: 1) {
                             if bytes > 0 { Text(DiskCleaner.format(bytes)).font(.body.monospacedDigit().weight(.medium)) }
-                            Text("\(items.count) item\(items.count == 1 ? "" : "s")").font(.caption).foregroundStyle(.secondary)
+                            Text(removable.isEmpty ? "Can't be moved from here"
+                                 : "\(removable.count) to move" + (shownOnly > 0 ? " · \(shownOnly) elsewhere" : ""))
+                                .font(.caption).foregroundStyle(.secondary)
                         }
                     }
                     .contentShape(Rectangle())
