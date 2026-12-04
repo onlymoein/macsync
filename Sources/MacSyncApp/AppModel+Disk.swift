@@ -103,6 +103,20 @@ extension AppModel {
             .map { FileManager.default.displayName(atPath: $0.path).replacingOccurrences(of: ".app", with: "") } ?? "its app"
     }
 
+    /// Each open app something ticked is waiting for, with what waits and its size, so the panel
+    /// can say so up top instead of only on a row that may be folded away.
+    var diskWaitingApps: [(app: String, items: [CleanupItem], bytes: Int64)] {
+        let waiting = cleanupReport?.lastResult?.waiting ?? []
+        var order: [String] = []
+        var byApp: [String: [CleanupItem]] = [:]
+        for item in waiting {
+            guard let app = diskWaitingApp(item) else { continue }
+            if byApp[app] == nil { order.append(app) }
+            byApp[app, default: []].append(item)
+        }
+        return order.map { app in (app, byApp[app]!, byApp[app]!.reduce(0) { $0 + $1.bytes }) }
+    }
+
     /// What waited for an app (Mail, Messages) moves to the Trash once that app quits.
     func moveWaitingDiskItems(quit bundleID: String) {
         let items = (cleanupReport?.lastResult?.waiting ?? []).filter { $0.bundleID == bundleID }
