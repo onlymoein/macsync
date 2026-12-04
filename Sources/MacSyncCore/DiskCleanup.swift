@@ -865,7 +865,7 @@ public struct DiskCleaner {
         }
         let rest = total - leftoverBytes
         if rest >= limits.largeFile {
-            items.append(CleanupItem(kind: .systemData, name: "Messages attachments",
+            items.append(CleanupItem(kind: .systemData, name: "Messages attachments in use",
                                      detail: messagesInICloud()
                                         ? "Attachments Messages shows from this Mac. They stay, so nothing breaks in your conversations. System Settings lists the biggest if you want to remove some everywhere."
                                         : "Messages in iCloud is off, so these are the only copies on this Mac and they stay. Turn it on in Messages › Settings › iMessage, or remove the biggest in System Settings.",

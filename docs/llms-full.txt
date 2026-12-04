@@ -118,7 +118,7 @@ Open MacSync's menu and click Free Up. It lists app caches, developer files like
 
 ### Can it remove Mail and Messages attachments safely?
 
-Only the ones kept somewhere else, and only the attachments: your messages and conversations stay. For Mail, that's attachments in the mailboxes Mail itself lists as on your IMAP or Exchange server, which keeps every one; Mail downloads one again when you open its message. Mailboxes kept only on your Mac, POP accounts, drafts in any language and the outbox are never touched. For Messages, only with Messages in iCloud on, and only old copies no attachment in Messages points to. Right before moving, MacSync asks Mail and Messages again, so anything that changed since the scan stays. Each waits until you quit Mail or Messages, and you pick how old: all, a month or older, or a year or older. An attachment whose date isn't known only goes with All.
+Only the ones kept somewhere else, and only the attachments: your messages and conversations stay. For Mail, that's attachments in the mailboxes Mail itself lists as on your IMAP or Exchange server, which keeps every one; Mail downloads one again when you open its message. Mailboxes kept only on your Mac, POP accounts, drafts in any language and the outbox are never touched. For Messages, only with Messages in iCloud on, and only old copies no attachment in Messages points to. Attachments Messages still uses show as Messages attachments in use and always stay. Right before moving, MacSync asks Mail and Messages again, so anything that changed since the scan stays. Each waits until you quit Mail or Messages, and you pick how old: all, a month or older, or a year or older. An attachment whose date isn't known only goes with All.
 
 ### Does Free Up Space delete anything?
 
@@ -158,7 +158,7 @@ Data left by apps you deleted, big files you haven't opened in a while, installe
 
 ### Mail and Messages attachments
 
-Mail keeps a copy of every attachment it downloads, and Messages keeps photos and videos from your conversations. MacSync lists only the ones kept somewhere else: attachments from IMAP and Exchange accounts, which your mail server keeps, and, with Messages in iCloud on, old copies Messages no longer uses. Pick all, a month or older, or a year or older. Only attachments go; your messages stay. Quit Mail or Messages first, or they wait until you do. To stop Mail downloading them all again, set Download Attachments to Recent in Mail, Settings, Accounts.
+Mail keeps a copy of every attachment it downloads, and Messages keeps photos and videos from your conversations. MacSync lists only the ones kept somewhere else: attachments from IMAP and Exchange accounts, which your mail server keeps, and, with Messages in iCloud on, old copies Messages no longer uses. Pick all, a month or older, or a year or older. Only attachments go; your messages stay. Attachments Messages still uses are listed as Messages attachments in use, only so you can see their size; they always stay. Quit Mail or Messages first, or they wait until you do. To stop Mail downloading them all again, set Download Attachments to Recent in Mail, Settings, Accounts.
 
 ### What System Data is
 

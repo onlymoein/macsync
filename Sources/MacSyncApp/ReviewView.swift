@@ -1705,7 +1705,7 @@ extension ReviewView {
                      "/Library/Application Support/MobileSync/Backup/0001", 21.5, .review),
                 item(.systemData, "Moving wallpapers (12)", "Wallpaper and screen saver videos macOS downloaded. The one you used last stays; any other downloads again when you pick it.",
                      "/Library/Application Support/com.apple.wallpaper/aerials/videos/0001.mov", 7.4, .review),
-                item(.systemData, "Messages attachments", "Photos and files from your conversations. System Settings lists the biggest so you can remove them, or have Messages keep messages for less time.", "", 9.8, .info,
+                item(.systemData, "Messages attachments in use", "Attachments Messages shows from this Mac. They stay, so nothing breaks in your conversations. System Settings lists the biggest if you want to remove some everywhere.", "", 9.8, .info,
                      action: .storageSettings, id: "messages-attachments"),
                 item(.systemData, "The Trash", "What you moved to the Trash still takes space until it's emptied.", "", 4.2, .info, action: .emptyTrash, id: "trash"),
                 item(.systemData, "Purgeable space", "iCloud copies, caches and snapshots macOS removes by itself when it needs the room.", "", 12.6, .info),

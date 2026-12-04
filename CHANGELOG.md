@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.1.5
+
+- **Clearer Messages rows:** the attachments Messages still uses are now called *Messages attachments in use*, so they no longer look like a second copy of *Messages attachments in iCloud*. Only the iCloud row can be moved to the Trash; the ones in use always stay.
+
 ## 1.1.4
 
 A careful look at removing Mail and Messages attachments, and fixes for what it found.
