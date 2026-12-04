@@ -1,5 +1,13 @@
 # Changelog
 
+## 2.0.1
+
+Free Up Space only counts what you can free, and finishes what it started.
+
+- **Only what can be freed:** purgeable space and Time Machine snapshots are no longer listed. macOS manages them itself and nothing can free them, so they made the list look bigger than it was. What stays either moves to the Trash, or has a button to the place that can free it (Docker, Messages in System Settings).
+- **Mail and Messages attachments move when you quit the app:** ticked while Mail or Messages was open, they used to wait and never move. The row now says "Moves when you quit Mail", and they go to the Trash as soon as you do, or the next time MacSync looks if it wasn't running.
+- The website shows the real app: new window pictures, real pictures for Free Up Space, App Updates, AI apps and Share, and the options as 2.0 has them.
+
 ## 2.0.0
 
 MacSync 2.0: a new window, built the way Apple's own Mac apps are, with a summary and one-click sync at the top.
