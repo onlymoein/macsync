@@ -168,4 +168,44 @@ final class DiskCleanupTests: XCTestCase {
         XCTAssertEqual(DiskCleaner.guessName("com.spotify.client"), "Spotify")
         XCTAssertEqual(DiskCleaner.guessName("io.tailscale.ipn.macsys"), "Tailscale")
     }
+    func testExtraBuildFoldersTestDevicesAndWallpapers() throws {
+        try file("Library/Developer/Xcode/DerivedData-myapp/build.o")
+        try file("Library/Developer/XCTestDevices/ABC/data.img")
+        let old = try file("Library/Application Support/com.apple.wallpaper/aerials/videos/a.mov", String(repeating: "x", count: 60_000))
+        let used = try file("Library/Application Support/com.apple.wallpaper/aerials/videos/b.mov", String(repeating: "y", count: 60_000))
+        try FileManager.default.setAttributes([.modificationDate: Date()], ofItemAtPath: used.path)
+        let report = cleaner().scan()
+        let developer = report.items(.developer).map(\.name)
+        XCTAssertTrue(developer.contains("Xcode build files (myapp)"))
+        XCTAssertTrue(developer.contains("Xcode test devices"))
+        let walls = try XCTUnwrap(report.items.first { $0.name.hasPrefix("Moving wallpapers") })
+        XCTAssertEqual(walls.paths.map { URL(fileURLWithPath: $0).lastPathComponent }, [old.lastPathComponent], "the one used last stays")
+        XCTAssertEqual(walls.safety, .review)
+    }
+
+    func testMovingToTheTrashFillsTheTrashAndEmptyingItFreesTheSpace() throws {
+        try file("Library/Caches/com.here.app/cache.db")
+        var cleaner = self.cleaner(installed: [("com.here.app", "Here")])
+        // The real Trash for this test is home/.Trash.
+        let trash = home.appendingPathComponent(".Trash")
+        try FileManager.default.createDirectory(at: trash, withIntermediateDirectories: true)
+        cleaner.trash = { url in try FileManager.default.moveItem(at: url, to: trash.appendingPathComponent(url.lastPathComponent)) }
+        let report = cleaner.scan()
+        XCTAssertNil(report.items.first { $0.id == "trash" })
+        let before = report.volumeFree
+        cleaner.moveToTrash(report.safeItems)
+        let after = try XCTUnwrap(cleaner.lastReport())
+        let trashItem = try XCTUnwrap(after.items.first { $0.id == "trash" })
+        XCTAssertEqual(trashItem.action, .emptyTrash)
+        XCTAssertGreaterThan(trashItem.bytes, 0)
+        XCTAssertEqual(after.volumeFree, before, "nothing is free until the Trash is emptied")
+
+        let result = cleaner.emptyTrash()
+        XCTAssertTrue(result.failures.isEmpty)
+        XCTAssertGreaterThan(result.freed, 0)
+        XCTAssertEqual(try FileManager.default.contentsOfDirectory(atPath: trash.path), [])
+        XCTAssertNil(cleaner.lastReport()?.items.first { $0.id == "trash" })
+        XCTAssertEqual(cleaner.lastReport()?.volumeFree, before.map { $0 + result.freed })
+    }
+
 }

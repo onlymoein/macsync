@@ -36,6 +36,7 @@ public struct CraftRecords {
         let fm = FileManager.default
         guard let names = try? fm.contentsOfDirectory(atPath: launcherDownloads.path) else { return [] }
         try? fm.createDirectory(at: keepFolder, withIntermediateDirectories: true)
+        prune()
         var caught: [String] = []
         for name in names where !name.hasPrefix(".") {
             let file = launcherDownloads.appendingPathComponent(name)
@@ -118,11 +119,24 @@ public struct CraftRecords {
             .filter { !$0.lastPathComponent.hasPrefix(".") }
     }
 
-    /// Kept files go after two weeks: by then Homebrew has caught up, or never will.
-    func prune(now: Date = Date()) {
-        for file in keptFiles() {
-            let made = (try? FileManager.default.attributesOfItem(atPath: file.path)[.creationDate]) as? Date ?? now
-            if now.timeIntervalSince(made) > 14 * 86_400 { try? FileManager.default.removeItem(at: file) }
+    /// Kept files go after three days: Homebrew catches up within hours or not at all. Once the
+    /// launcher deletes its copy, a kept file is the only one and takes real space, so they never
+    /// add up to more than 2 GB either: the oldest go first.
+    func prune(now: Date = Date(), maxBytes: Int64 = 2_000_000_000) {
+        let fm = FileManager.default
+        var files = keptFiles().map { file -> (url: URL, made: Date, size: Int64) in
+            let attrs = try? fm.attributesOfItem(atPath: file.path)
+            return (file, attrs?[.creationDate] as? Date ?? now, (attrs?[.size] as? NSNumber)?.int64Value ?? 0)
+        }.sorted { $0.made > $1.made }
+        files.removeAll { file in
+            guard now.timeIntervalSince(file.made) > 3 * 86_400 else { return false }
+            try? fm.removeItem(at: file.url)
+            return true
+        }
+        var total: Int64 = 0
+        for file in files {
+            total += file.size
+            if total > maxBytes { try? fm.removeItem(at: file.url) }
         }
     }
 

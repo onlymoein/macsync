@@ -1666,15 +1666,17 @@ extension ReviewView {
             // Made-up items, for the website: never anyone's real files.
             let home = "/Users/alex"
             func item(_ kind: CleanupKind, _ name: String, _ detail: String, _ path: String, _ gb: Double, _ safety: CleanupSafety,
-                      keeps: String? = nil) -> CleanupItem {
+                      keeps: String? = nil, action: CleanupAction? = nil, id: String? = nil) -> CleanupItem {
                 CleanupItem(kind: kind, name: name, detail: detail, paths: path.isEmpty ? [] : [home + path], bytes: Int64(gb * 1_000_000_000),
-                            safety: safety, keeps: keeps.map { home + $0 })
+                            safety: safety, keeps: keeps.map { home + $0 }, action: action, id: id)
             }
             let items = [
                 item(.cache, "Google Chrome", "Google Chrome makes these again when it needs them.", "/Library/Caches/Google", 1.8, .safe),
                 item(.cache, "Spotify", "Spotify makes these again when it needs them.", "/Library/Caches/com.spotify.client", 1.2, .safe),
                 item(.cache, "App logs", "Records apps keep of what they did. They start new ones.", "/Library/Logs/DiagnosticReports", 0.31, .safe),
                 item(.developer, "Xcode build files", "Xcode builds them again the next time you build.", "/Library/Developer/Xcode/DerivedData", 14.2, .safe),
+                item(.developer, "Xcode test devices", "Copies of simulators Xcode made to run tests side by side. It makes them again when it needs them.",
+                     "/Library/Developer/XCTestDevices", 9.3, .safe),
                 item(.developer, "iPhone and iPad symbols", "Xcode downloads them again when you connect the device.", "/Library/Developer/Xcode/iOS DeviceSupport", 6.4, .safe),
                 item(.developer, "Homebrew downloads", "Installers Homebrew kept after installing. It downloads them again if it needs to.", "/Library/Caches/Homebrew", 2.9, .safe),
                 item(.developer, "npm cache", "npm downloads packages again when a project needs them.", "/.npm/_cacache", 1.6, .safe),
@@ -1685,7 +1687,11 @@ extension ReviewView {
                      keeps: "/Documents/Wedding photos.zip"),
                 item(.systemData, "Backup of Alex's iPhone", "An iPhone or iPad backup from 2 years ago. Keep the newest backup of a device you still use.",
                      "/Library/Application Support/MobileSync/Backup/0001", 21.5, .review),
-                item(.systemData, "Messages attachments", "Photos and files from your conversations. Remove them in Messages, or have it keep messages for less time.", "", 9.8, .info),
+                item(.systemData, "Moving wallpapers (12)", "Wallpaper and screen saver videos macOS downloaded. The one you used last stays; any other downloads again when you pick it.",
+                     "/Library/Application Support/com.apple.wallpaper/aerials/videos/0001.mov", 7.4, .review),
+                item(.systemData, "Messages attachments", "Photos and files from your conversations. System Settings lists the biggest so you can remove them, or have Messages keep messages for less time.", "", 9.8, .info,
+                     action: .storageSettings, id: "messages-attachments"),
+                item(.systemData, "The Trash", "What you moved to the Trash still takes space until it's emptied.", "", 4.2, .info, action: .emptyTrash, id: "trash"),
                 item(.systemData, "Purgeable space", "iCloud copies, caches and snapshots macOS removes by itself when it needs the room.", "", 12.6, .info),
             ]
             model.cleanupReport = CleanupReport(scannedAt: Date().addingTimeInterval(-240), items: items, volumeTotal: 994_000_000_000,

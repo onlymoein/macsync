@@ -1,7 +1,15 @@
 {
+ "menu-applied": {
+  "width": 680,
+  "height": 1032
+ },
  "menu": {
   "width": 680,
-  "height": 926
+  "height": 950
+ },
+ "section-adobe": {
+  "width": 1360,
+  "height": 628
  },
  "section-ai-apps": {
   "width": 1360,
@@ -17,11 +25,15 @@
  },
  "section-apps": {
   "width": 1360,
-  "height": 482
+  "height": 88
  },
  "section-artcraft": {
   "width": 1360,
-  "height": 2242
+  "height": 2518
+ },
+ "section-artcraftBusy": {
+  "width": 1360,
+  "height": 2522
  },
  "section-config": {
   "width": 1360,
@@ -29,7 +41,7 @@
  },
  "section-disk": {
   "width": 1360,
-  "height": 2436
+  "height": 2852
  },
  "section-dock": {
   "width": 1360,

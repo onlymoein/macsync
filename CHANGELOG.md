@@ -1,5 +1,12 @@
 # Changelog
 
+## 1.1.1
+
+- **Empty Trash, right there:** moving things to the Trash doesn't free space until it's emptied, so Free Up Space now says how much is in the Trash and has an Empty Trash button (it asks first). Also `macsync clean --empty-trash`.
+- **A button for what can't go to the Trash:** Messages attachments and Mail open the list in System Settings where you can remove the big ones, Docker's disk opens Docker, and simulators for iOS versions you no longer have are removed with Xcode's own tool.
+- **It finds much more:** Xcode's test devices, build folders outside DerivedData (like DerivedData-myapp), the moving wallpapers macOS downloaded (the one you use stays), Android emulator images and emulators, all your simulators, and Mail.
+- MacSync's own copies of ArtCraft downloads no longer pile up: they go after three days and never take more than 2 GB.
+
 ## 1.1.0
 
 - **Free Up Space:** see what fills this Mac's disk, in plain words, and move what you don't need to the Trash. It finds app caches and logs, developer files (Xcode's build folder and device symbols, the Homebrew, npm, uv, pip, pnpm, Bun, Gradle and Cargo caches), data left by apps you deleted, big files you haven't opened in a while, old installers in Downloads, exact duplicates, and what's inside System Data: iPhone backups, Messages attachments, Docker's disk, the Trash, Time Machine snapshots and purgeable space.

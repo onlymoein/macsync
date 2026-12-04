@@ -97,6 +97,7 @@ final class AppModel: ObservableObject {
     @Published var diskProgress: String?
     /// Items on their way to the Trash.
     @Published var trashingDisk: Set<String> = []
+    @Published var diskActionFailures: [String] = []
     /// Ticked in Free Up Space. Safe items start ticked; yours never do.
     @Published var diskSelection: Set<String> = []
     /// Set from the menu to open the window at Free Up Space.

@@ -21,6 +21,7 @@ macsync \(MacSyncEnvironment.appVersion): keep your Macs set up the same way.
                              big files, duplicates and what's inside System Data (changes nothing)
       --safe                 Move everything that's safe to remove to the Trash
       --trash id,id          Move these to the Trash (ids from `macsync clean`)
+      --empty-trash          Empty the Trash, for good
   macsync files              List the config files, AI setup and app data this Mac shares, and what it keeps back
   macsync restore-points     List saved restore points
   macsync restore <id>       Go back to just before that restore point
@@ -67,7 +68,7 @@ let flags = Set(arguments.dropFirst().filter { $0.hasPrefix("--") })
 let json = flags.contains("--json")
 let yes = flags.contains("--yes")
 
-let known: Set<String> = ["--json", "--yes", "--no-dock", "--no-settings", "--install", "--all-apps", "--safe", "--trash"]
+let known: Set<String> = ["--json", "--yes", "--no-dock", "--no-settings", "--install", "--all-apps", "--safe", "--trash", "--empty-trash"]
 if let unknown = flags.first(where: { !known.contains($0) }) { fail("Unknown option \(unknown).\n\n\(usage)", code: 2) }
 
 do {
@@ -166,6 +167,17 @@ do {
         }
     case "clean":
         let cleaner = engine.cleaner
+        if flags.contains("--empty-trash") {
+            let bytes = cleaner.measure(cleaner.trashFolder).bytes
+            guard bytes > 0 else { print("The Trash is empty."); exit(0) }
+            confirm("Empty the Trash (\(DiskCleaner.format(bytes)))? Everything in it is deleted for good.", assumeYes: yes)
+            let result = cleaner.emptyTrash()
+            if json { try printJSON(["freed": result.freed]) } else {
+                print("Emptied the Trash: \(DiskCleaner.format(result.freed)) back.")
+                for failure in result.failures { print("Didn't delete: \(failure)") }
+            }
+            exit(result.failures.isEmpty ? 0 : 1)
+        }
         let wantsTrash = flags.contains("--safe") || flags.contains("--trash")
         // Progress goes to stderr, so the list itself can be piped.
         let report = cleaner.scan { message in if !json { FileHandle.standardError.write(Data((message + "\n").utf8)) } }
@@ -197,7 +209,7 @@ do {
             print(result.summary)
             for item in result.waiting { print("Waiting until you quit it: \(item.name)") }
             for failure in result.failures { print("Didn't move: \(failure)") }
-            if !result.trashed.isEmpty { print("Empty the Trash in Finder to get the space back.") }
+            if !result.trashed.isEmpty { print("Empty the Trash to get the space back: macsync clean --empty-trash") }
         }
         if !result.failures.isEmpty { exit(1) }
     case "files":

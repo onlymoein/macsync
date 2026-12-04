@@ -41,6 +41,26 @@ public enum CleanupKind: String, Codable, CaseIterable, Identifiable {
     }
 }
 
+/// What a button next to an item does, for things that don't go to the Trash.
+public enum CleanupAction: String, Codable {
+    /// Deletes what's in the Trash for good.
+    case emptyTrash
+    /// System Settings › General › Storage, where macOS lists Messages and Mail attachments to remove.
+    case storageSettings
+    case openDocker
+    /// `xcrun simctl delete unavailable`: simulators for iOS versions that aren't installed any more.
+    case removeOldSimulators
+
+    public var title: String {
+        switch self {
+        case .emptyTrash: return "Empty Trash"
+        case .storageSettings: return "Review in Settings"
+        case .openDocker: return "Open Docker"
+        case .removeOldSimulators: return "Remove Old Simulators"
+        }
+    }
+}
+
 /// How sure MacSync is that removing an item is harmless.
 public enum CleanupSafety: String, Codable {
     /// Made again by itself. Ticked from the start.
@@ -71,13 +91,16 @@ public struct CleanupItem: Codable, Equatable, Identifiable, Hashable {
     public var keeps: String?
     /// In iCloud Drive: removing it removes it from every device.
     public var inICloud: Bool?
+    /// A button for what can't go to the Trash.
+    public var action: CleanupAction?
 
     public var removable: Bool { safety != .info && !paths.isEmpty }
 
     public init(kind: CleanupKind, name: String, detail: String, paths: [String], bytes: Int64, safety: CleanupSafety,
-                modified: Date? = nil, bundleID: String? = nil, keeps: String? = nil, inICloud: Bool? = nil, id: String? = nil) {
+                modified: Date? = nil, bundleID: String? = nil, keeps: String? = nil, inICloud: Bool? = nil, action: CleanupAction? = nil,
+                id: String? = nil) {
         self.kind = kind; self.name = name; self.detail = detail; self.paths = paths; self.bytes = bytes; self.safety = safety
-        self.modified = modified; self.bundleID = bundleID; self.keeps = keeps; self.inICloud = inICloud
+        self.modified = modified; self.bundleID = bundleID; self.keeps = keeps; self.inICloud = inICloud; self.action = action
         self.id = id ?? DiskCleaner.shortID(kind.rawValue + ":" + paths.joined(separator: "\n") + (paths.isEmpty ? name : ""))
     }
 }
@@ -269,6 +292,9 @@ public struct DiskCleaner {
               detail: "Xcode downloads them again when you connect the device."),
         Known(path: "Library/Developer/Xcode/Archives", name: "Xcode archives",
               detail: "Builds you archived to ship. Keep the ones you may need to read crash reports.", safety: .review),
+        Known(path: "Library/Developer/XCTestDevices", name: "Xcode test devices",
+              detail: "Copies of simulators Xcode made to run tests side by side. It makes them again when it needs them.",
+              bundleID: "com.apple.dt.Xcode"),
         Known(path: "Library/Developer/CoreSimulator/Caches", name: "Simulator caches",
               detail: "The Simulator makes them again when it starts."),
         Known(path: "Library/Caches/com.apple.dt.Xcode", name: "Xcode cache",
@@ -290,12 +316,16 @@ public struct DiskCleaner {
               detail: "Browsers Playwright downloaded for tests. It downloads them again."),
         Known(path: "Library/Application Support/Code/CachedData", name: "VS Code cache",
               detail: "VS Code makes it again.", bundleID: "com.microsoft.VSCode"),
+        Known(path: "Library/Android/sdk/system-images", name: "Android emulator images",
+              detail: "System images for the Android emulator. Android Studio downloads them again from the SDK Manager.", safety: .review),
+        Known(path: ".android/avd", name: "Android emulators",
+              detail: "The emulators you made in Android Studio, with everything installed on them.", safety: .review),
         Known(path: ".cache/huggingface", name: "Hugging Face models",
               detail: "Models and datasets you downloaded. They download again when a project needs them.", safety: .review),
     ]
 
     func developerItems() -> [CleanupItem] {
-        Self.developerFolders.compactMap { known in
+        var items: [CleanupItem] = Self.developerFolders.compactMap { known in
             let url = home.appendingPathComponent(known.path)
             guard isRealFolder(url) else { return nil }
             let (bytes, modified) = measure(url)
@@ -303,6 +333,37 @@ public struct DiskCleaner {
             return CleanupItem(kind: .developer, name: known.name, detail: known.detail, paths: [url.path], bytes: bytes,
                                safety: known.safety, modified: modified, bundleID: known.bundleID)
         }
+        // Build folders a project or script pointed somewhere else, like DerivedData-myapp.
+        let xcode = library.appendingPathComponent("Developer/Xcode")
+        for entry in ((try? fm.contentsOfDirectory(atPath: xcode.path)) ?? []).sorted()
+        where entry.hasPrefix("DerivedData") && entry != "DerivedData" {
+            let url = xcode.appendingPathComponent(entry)
+            guard isRealFolder(url) else { continue }
+            let (bytes, modified) = measure(url)
+            guard bytes >= limits.cache else { continue }
+            let label = entry.dropFirst("DerivedData".count).trimmingCharacters(in: CharacterSet(charactersIn: "-_. "))
+            items.append(CleanupItem(kind: .developer, name: label.isEmpty ? "Xcode build files" : "Xcode build files (\(label))",
+                                     detail: "Xcode builds them again the next time you build.", paths: [url.path], bytes: bytes,
+                                     safety: .safe, modified: modified, bundleID: "com.apple.dt.Xcode"))
+        }
+        // Simulators: removed with Xcode's own tool, never by moving their folders.
+        let devices = library.appendingPathComponent("Developer/CoreSimulator/Devices")
+        let (simBytes, _) = measure(devices)
+        if simBytes >= limits.largeFile {
+            let old = oldSimulatorCount()
+            items.append(CleanupItem(kind: .developer, name: "Simulators",
+                                     detail: old > 0
+                                        ? "\(old) of them are for iOS versions that aren't installed any more, so they can't run."
+                                        : "Every simulator you made in Xcode. Remove the ones you don't use in Xcode, under Window › Devices and Simulators.",
+                                     paths: [], bytes: simBytes, safety: .info, action: old > 0 ? .removeOldSimulators : nil, id: "simulators"))
+        }
+        return items
+    }
+
+    func oldSimulatorCount() -> Int {
+        let list = runner.run("/usr/bin/xcrun", ["simctl", "list", "devices", "unavailable"], input: nil, environment: [:])
+        guard list.status == 0 else { return 0 }
+        return InventoryReader.lines(list.output).filter { $0.contains("(unavailable") }.count
     }
 
     // MARK: Leftovers
@@ -628,23 +689,26 @@ public struct DiskCleaner {
             let (bytes, _) = measure(attachments)
             if bytes >= limits.cache {
                 items.append(CleanupItem(kind: .systemData, name: "Messages attachments",
-                                         detail: "Photos and files from your conversations. Remove them in Messages, or have it keep messages for less time.",
-                                         paths: [], bytes: bytes, safety: .info, id: "messages-attachments"))
+                                         detail: "Photos and files from your conversations. System Settings lists the biggest so you can remove them, or have Messages keep messages for less time.",
+                                         paths: [], bytes: bytes, safety: .info, action: .storageSettings, id: "messages-attachments"))
             }
             let docker = library.appendingPathComponent("Containers/com.docker.docker/Data/vms/0/data/Docker.raw")
             if let size = (try? docker.resourceValues(forKeys: [.totalFileAllocatedSizeKey]))?.totalFileAllocatedSize, size > 0 {
                 items.append(CleanupItem(kind: .systemData, name: "Docker's disk",
                                          detail: "Where Docker keeps images and containers. Make it smaller in Docker Desktop, under Resources.",
-                                         paths: [], bytes: Int64(size), safety: .info, id: "docker-disk"))
+                                         paths: [], bytes: Int64(size), safety: .info, action: .openDocker, id: "docker-disk"))
+            }
+            let mail = library.appendingPathComponent("Mail")
+            let (mailBytes, _) = measure(mail)
+            if mailBytes >= limits.largeFile {
+                items.append(CleanupItem(kind: .systemData, name: "Mail",
+                                         detail: "Your mail and its attachments, kept on this Mac. System Settings lists the big attachments, or have Mail keep fewer.",
+                                         paths: [], bytes: mailBytes, safety: .info, action: .storageSettings, id: "mail"))
             }
         }
-        let trashFolder = home.appendingPathComponent(".Trash")
+        if let wallpapers = wallpaperItem() { items.append(wallpapers) }
         let (trashBytes, _) = measure(trashFolder)
-        if trashBytes > 0 {
-            items.append(CleanupItem(kind: .systemData, name: "The Trash",
-                                     detail: "Still takes space until you empty it in Finder.",
-                                     paths: [], bytes: trashBytes, safety: .info, id: "trash"))
-        }
+        if trashBytes >= 1_000_000 { items.append(trashItem(trashBytes)) }
         let snapshots = runner.run("/usr/bin/tmutil", ["listlocalsnapshots", "/"], input: nil, environment: [:])
         let count = InventoryReader.lines(snapshots.output).filter { $0.contains("com.apple.TimeMachine.") }.count
         if snapshots.status == 0, count > 0 {
@@ -653,6 +717,62 @@ public struct DiskCleaner {
                                      paths: [], bytes: 0, safety: .info, id: "snapshots"))
         }
         return items
+    }
+
+    public var trashFolder: URL { home.appendingPathComponent(".Trash") }
+
+    func trashItem(_ bytes: Int64) -> CleanupItem {
+        CleanupItem(kind: .systemData, name: "The Trash", detail: "What you moved to the Trash still takes space until it's emptied.",
+                    paths: [], bytes: bytes, safety: .info, action: .emptyTrash, id: "trash")
+    }
+
+    /// The moving wallpapers and screen savers macOS downloaded. The one used last stays.
+    func wallpaperItem() -> CleanupItem? {
+        let folder = library.appendingPathComponent("Application Support/com.apple.wallpaper/aerials/videos")
+        let keys: Set<URLResourceKey> = [.totalFileAllocatedSizeKey, .contentAccessDateKey, .contentModificationDateKey, .isRegularFileKey]
+        let files = ((try? fm.contentsOfDirectory(at: folder, includingPropertiesForKeys: Array(keys))) ?? [])
+            .compactMap { url -> (url: URL, size: Int64, used: Date)? in
+                guard let v = try? url.resourceValues(forKeys: keys), v.isRegularFile == true else { return nil }
+                return (url, Int64(v.totalFileAllocatedSize ?? 0), [v.contentAccessDate, v.contentModificationDate].compactMap { $0 }.max() ?? .distantPast)
+            }
+            .sorted { $0.used > $1.used }
+        let extra = files.dropFirst()
+        let bytes = extra.reduce(Int64(0)) { $0 + $1.size }
+        guard bytes >= limits.largeFile else { return nil }
+        return CleanupItem(kind: .systemData, name: "Moving wallpapers (\(extra.count))",
+                           detail: "Wallpaper and screen saver videos macOS downloaded. The one you used last stays; any other downloads again when you pick it.",
+                           paths: extra.map(\.url.path).sorted(), bytes: bytes, safety: .review, modified: extra.first?.used)
+    }
+
+    // MARK: Actions
+
+    /// Empties the Trash for good, and notes the space in the saved report. Returns what it freed.
+    @discardableResult
+    public func emptyTrash() -> (freed: Int64, failures: [String]) {
+        guard let entries = try? fm.contentsOfDirectory(at: trashFolder, includingPropertiesForKeys: nil) else {
+            return (0, ["macOS didn't let MacSync open the Trash. Give it Full Disk Access, or empty it in Finder."])
+        }
+        var freed: Int64 = 0
+        var failures: [String] = []
+        for entry in entries where entry.lastPathComponent != ".DS_Store" {
+            let size = measure(entry).bytes
+            do { try fm.removeItem(at: entry); freed += size } catch { failures.append("\(entry.lastPathComponent): \(error.localizedDescription)") }
+        }
+        if var report = lastReport() {
+            report.items.removeAll { $0.id == "trash" }
+            let left = measure(trashFolder).bytes
+            if left > 0 { report.items.append(trashItem(left)) }
+            if let free = report.volumeFree { report.volumeFree = free + freed }
+            save(report)
+        }
+        return (freed, failures)
+    }
+
+    /// Simulators for iOS versions that aren't installed. Returns false if Xcode's tool failed.
+    @discardableResult
+    public func removeOldSimulators() -> Bool {
+        let result = runner.run("/usr/bin/xcrun", ["simctl", "delete", "unavailable"], input: nil, environment: [:])
+        return result.status == 0
     }
 
     // MARK: Moving to the Trash
@@ -714,7 +834,12 @@ public struct DiskCleaner {
             let gone = Set(result.trashed.map(\.id))
             report.items.removeAll { gone.contains($0.id) }
             report.lastResult = result
-            if let free = report.volumeFree { report.volumeFree = free + result.freed }
+            // The space only comes back when the Trash is emptied, so the Trash grows instead.
+            if result.freed > 0 {
+                let before = report.items.first { $0.id == "trash" }?.bytes ?? 0
+                report.items.removeAll { $0.id == "trash" }
+                report.items.append(trashItem(before + result.freed))
+            }
             save(report)
         }
         return result
@@ -728,7 +853,7 @@ public struct DiskCleaner {
     }
 
     /// Space it takes on disk, and when anything in it last changed.
-    func measure(_ url: URL) -> (bytes: Int64, modified: Date?) {
+    public func measure(_ url: URL) -> (bytes: Int64, modified: Date?) {
         let keys: [URLResourceKey] = [.totalFileAllocatedSizeKey, .fileAllocatedSizeKey, .contentModificationDateKey, .isSymbolicLinkKey, .isDirectoryKey]
         guard let top = try? url.resourceValues(forKeys: Set(keys)), top.isSymbolicLink != true else { return (0, nil) }
         var bytes = Int64(top.totalFileAllocatedSize ?? top.fileAllocatedSize ?? 0)

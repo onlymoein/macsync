@@ -41,6 +41,34 @@ extension AppModel {
         }
     }
 
+    /// The button next to an item that can't go to the Trash.
+    func perform(_ action: CleanupAction, on item: CleanupItem) {
+        switch action {
+        case .storageSettings:
+            NSWorkspace.shared.open(URL(string: "x-apple.systempreferences:com.apple.settings.Storage")!)
+        case .openDocker:
+            if let app = NSWorkspace.shared.urlForApplication(withBundleIdentifier: "com.docker.docker") {
+                NSWorkspace.shared.openApplication(at: app, configuration: NSWorkspace.OpenConfiguration())
+            }
+        case .emptyTrash, .removeOldSimulators:
+            guard !scanningDisk, trashingDisk.isEmpty else { return }
+            trashingDisk.insert(item.id)
+            diskProgress = action == .emptyTrash ? "Emptying the Trash…" : "Removing old simulators…"
+            let cleaner = engine.cleaner
+            Task {
+                let failures: [String] = await Blocking {
+                    if action == .emptyTrash { return cleaner.emptyTrash().failures }
+                    return cleaner.removeOldSimulators() ? [] : ["Xcode's simctl couldn't remove them. Is Xcode installed?"]
+                }.value
+                trashingDisk.remove(item.id)
+                diskProgress = nil
+                diskActionFailures = failures
+                if action == .removeOldSimulators { scanDisk() }
+                else if let report = cleaner.lastReport() { show(report, resetSelection: false) }
+            }
+        }
+    }
+
     var selectedDiskItems: [CleanupItem] {
         (cleanupReport?.items ?? []).filter { $0.removable && diskSelection.contains($0.id) }
     }

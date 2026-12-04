@@ -8,6 +8,7 @@ struct DiskPanel: View {
     @ObservedObject var model: AppModel
     @AppStorage("review.disk.open") private var open = false
     @State private var confirm = false
+    @State private var confirmEmpty = false
 
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
@@ -29,11 +30,21 @@ struct DiskPanel: View {
                 if let report {
                     DiskBar(report: report, chosen: chosenBytes)
                     if let result = report.lastResult, Date().timeIntervalSince(result.finishedAt) < 3600 {
-                        Label(result.summary + (result.trashed.isEmpty ? "" : ". Empty the Trash in Finder to get the space back."),
-                              systemImage: result.failures.isEmpty ? "checkmark.circle" : "exclamationmark.triangle")
+                        Label(result.summary, systemImage: result.failures.isEmpty ? "checkmark.circle" : "exclamationmark.triangle")
                             .font(.caption).foregroundStyle(result.failures.isEmpty ? Color.secondary : Color.warning)
                         ForEach(result.failures, id: \.self) { Text($0).font(.caption).foregroundStyle(Color.warning) }
                     }
+                    if let trash = report.items.first(where: { $0.id == "trash" }), trash.bytes > 0 {
+                        HStack(spacing: 10) {
+                            Label("\(DiskCleaner.format(trash.bytes)) is in the Trash. The space comes back when it's emptied.", systemImage: "trash")
+                                .font(.callout)
+                            Spacer(minLength: 6)
+                            Button("Empty Trash") { confirmEmpty = true }
+                                .primaryGlassButton().controlSize(.small)
+                                .disabled(model.scanningDisk || !model.trashingDisk.isEmpty)
+                        }
+                    }
+                    ForEach(model.diskActionFailures, id: \.self) { Text($0).font(.caption).foregroundStyle(Color.warning) }
                     if !report.fullDiskAccess {
                         HStack(spacing: 10) {
                             Label("With Full Disk Access, MacSync also sees iPhone backups, Mail and Messages attachments and apps' own folders.",
@@ -50,7 +61,7 @@ struct DiskPanel: View {
                         .font(.caption).foregroundStyle(.secondary)
                     ForEach(CleanupKind.allCases) { kind in
                         let items = report.items(kind)
-                        if !items.isEmpty { DiskKindGroup(kind: kind, items: items, model: model) }
+                        if !items.isEmpty { DiskKindGroup(kind: kind, items: items, model: model, confirmEmpty: $confirmEmpty) }
                     }
                 } else if model.scanningDisk {
                     HStack(spacing: 8) { ProgressView().controlSize(.small); Text(model.diskProgress ?? "Looking…").font(.callout) }
@@ -66,6 +77,13 @@ struct DiskPanel: View {
             Button("Move to Trash", role: .destructive) { model.moveToTrash(model.selectedDiskItems) }
         } message: {
             Text("You can put them back from the Trash. The space comes back when you empty it. Anything whose app is open waits until you quit it.")
+        }
+        .confirmationDialog("Empty the Trash?", isPresented: $confirmEmpty) {
+            Button("Empty Trash", role: .destructive) {
+                if let trash = model.cleanupReport?.items.first(where: { $0.id == "trash" }) { model.perform(.emptyTrash, on: trash) }
+            }
+        } message: {
+            Text("Everything in the Trash is deleted for good, \(DiskCleaner.format(model.cleanupReport?.items.first { $0.id == "trash" }?.bytes ?? 0)). You can't put it back.")
         }
     }
 
@@ -125,6 +143,7 @@ private struct DiskKindGroup: View {
     let kind: CleanupKind
     let items: [CleanupItem]
     @ObservedObject var model: AppModel
+    @Binding var confirmEmpty: Bool
     @State private var showAll = false
     private var open: Binding<Bool> {
         Binding(get: { UserDefaults.standard.bool(forKey: "review.disk.\(kind.rawValue).open") },
@@ -175,7 +194,7 @@ private struct DiskKindGroup: View {
             .padding(.vertical, 4)
             if open.wrappedValue {
                 let shown = showAll ? items : Array(items.prefix(40))
-                ForEach(shown) { DiskItemRow(item: $0, model: model) }
+                ForEach(shown) { DiskItemRow(item: $0, model: model, confirmEmpty: $confirmEmpty) }
                 if items.count > shown.count {
                     Button("Show \(items.count - shown.count) more") { showAll = true }.buttonStyle(.link).font(.caption).padding(.leading, 64)
                 }
@@ -187,6 +206,7 @@ private struct DiskKindGroup: View {
 private struct DiskItemRow: View {
     let item: CleanupItem
     @ObservedObject var model: AppModel
+    @Binding var confirmEmpty: Bool
 
     var body: some View {
         HStack(alignment: .top, spacing: 10) {
@@ -217,6 +237,13 @@ private struct DiskItemRow: View {
                 ProgressView().controlSize(.small)
             } else {
                 if item.bytes > 0 { Text(DiskCleaner.format(item.bytes)).font(.callout.monospacedDigit()).foregroundStyle(.secondary) }
+                if let action = item.action {
+                    Button(action.title) {
+                        if action == .emptyTrash { confirmEmpty = true } else { model.perform(action, on: item) }
+                    }
+                    .glassButton().controlSize(.small)
+                    .disabled(model.scanningDisk || !model.trashingDisk.isEmpty)
+                }
                 if !item.paths.isEmpty {
                     Button { model.revealInFinder(item) } label: { Image(systemName: "magnifyingglass") }
                         .buttonStyle(.borderless).help("Show in Finder")
