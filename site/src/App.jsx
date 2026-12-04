@@ -216,7 +216,7 @@ function Features() {
 function Options() {
   const [values, setValues] = useState(() =>
     Object.fromEntries(c.optionGroups.flatMap((g) => g.items.map((item) => [item.label, item.on]))));
-  const [order, setOrder] = useState("latest");
+  const [channel, setChannel] = useState("stable");
   const set = (label, on) => setValues((v) => ({ ...v, [label]: on }));
   return (
     <Section id="options" eyebrow="Every option" title="You decide what syncs"
@@ -236,13 +236,13 @@ function Options() {
                   <Switch aria-label={item.label} checked={values[item.label]} onCheckedChange={(on) => set(item.label, on)} />
                 </li>
               ))}
-              {group.title.startsWith("In the menu") && (
+              {group.title === "MacSync Preferences" && (
                 <li className="option-order">
                   <div>
-                    <strong>Dock order</strong>
-                    <span>{order === "latest" ? "Every Mac takes the order of the Mac that changed its Dock last." : "Every Mac keeps the order of one Mac you pick, in the Dock section."}</span>
+                    <strong>MacSync versions</strong>
+                    <span>{channel === "stable" ? "Only versions Apple has notarized." : "Each version as soon as it's out, before Apple has finished checking it."}</span>
                   </div>
-                  <SegmentedControl aria-label="Dock order" items={c.dockOrder} value={order} onValueChange={setOrder} />
+                  <SegmentedControl aria-label="MacSync versions" items={c.versions} value={channel} onValueChange={setChannel} />
                 </li>
               )}
             </ul>

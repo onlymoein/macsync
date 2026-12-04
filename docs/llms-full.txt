@@ -78,7 +78,7 @@ Yes. It's free and open source under the MIT license, with no account and no sub
 
 ### Does MacSync collect any data?
 
-Only an anonymous count of installs. Your Macs share one random number and send it with MacSync's version and macOS's major version, at most once a day each. Nothing about you, your Macs, your apps or your settings is sent, and no IP addresses are kept. Settings, Count This Install Anonymously turns it off.
+Only an anonymous count of installs. Your Macs share one random number and send it with MacSync's version and macOS's major version, at most once a day each. Nothing about you, your Macs, your apps or your settings is sent, and no IP addresses are kept. Count this install anonymously, in MacSync Preferences, turns it off.
 
 ### macOS says it can't verify MacSync
 
@@ -86,7 +86,7 @@ The download button gives you a version Apple has already notarized, so this sho
 
 ### What are Stable and Beta?
 
-Two ways to get updates. Stable waits until Apple has notarized a version. Beta gets it as soon as it's out, before Apple has finished checking it. Every version is signed with MacSync's Developer ID either way. Pick one in the welcome window or in Settings, MacSync Versions.
+Two ways to get updates. Stable waits until Apple has notarized a version. Beta gets it as soon as it's out, before Apple has finished checking it. Every version is signed with MacSync's Developer ID either way. Pick one in the welcome window or in MacSync Preferences, MacSync versions.
 
 ### Do I need an account or a server?
 
@@ -130,7 +130,7 @@ Press Undo in the menu, or open History and restore any of the last 20 applies. 
 
 ### How does it stay up to date?
 
-MacSync checks for a new version when you open its menu and every ten minutes, and installs it once it isn't busy. Turn that off in Settings, or click Check in the menu.
+MacSync checks for a new version when you open its menu and every ten minutes, and installs it once it isn't busy. Turn that off in MacSync Preferences, or click Check in the menu.
 
 ### Is it open source?
 
@@ -158,7 +158,7 @@ Data left by apps you deleted, big files you haven't opened in a while, installe
 
 ### Mail and Messages attachments
 
-Mail keeps a copy of every attachment it downloads, and Messages keeps photos and videos from your conversations. MacSync lists only the ones kept somewhere else: attachments from IMAP and Exchange accounts, which your mail server keeps, and, with Messages in iCloud on, old copies Messages no longer uses. Pick all, a month or older, or a year or older. Only attachments go; your messages stay. Attachments Messages still uses are listed as Messages attachments in use, only so you can see their size; they always stay. Quit Mail or Messages first, or they wait until you do. To stop Mail downloading them all again, set Download Attachments to Recent in Mail, Settings, Accounts.
+Mail keeps a copy of every attachment it downloads, and Messages keeps photos and videos from your conversations. MacSync lists only the ones kept somewhere else: attachments from IMAP and Exchange accounts, which your mail server keeps, and, with Messages in iCloud on, old copies Messages no longer uses. Pick all, a month or older, or a year or older. Only attachments go; your messages stay. Attachments Messages still uses are listed as Messages attachments in use, with a button to System Settings, where you can remove some on all your devices; MacSync leaves them alone. If Mail or Messages is open, what you ticked waits and moves to the Trash as soon as you quit it. To stop Mail downloading them all again, set Download Attachments to Recent in Mail, Settings, Accounts.
 
 ### What System Data is
 

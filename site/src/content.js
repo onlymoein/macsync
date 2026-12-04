@@ -72,43 +72,37 @@ export const features = [
 // Every option a person can change, as MacSync names it.
 export const optionGroups = [
   {
-    title: "In the menu's Settings",
-    note: "The gear at the bottom of the menu bar menu.",
+    title: "MacSync Preferences",
+    note: "At the top of the sync window's sidebar, under your Mac's name. The gear in the menu has them too.",
     items: [
-      { label: "Sync Automatically", detail: "Saves this Mac's setup to iCloud seconds after a change, and checks the others.", on: true },
-      { label: "Apply Dock Changes When I Open the Lid", detail: "Brings the Dock up to date by itself when you sit down at a Mac.", on: true },
-      { label: "Update Apps and Tools Automatically", detail: "Homebrew apps, command-line tools, npm and uv, kept current. Off gives you a list instead.", on: true },
-      { label: "Update MacSync Automatically", detail: "Installs new versions of MacSync when it's idle, and reopens.", on: true },
-      { label: "Open at Login", detail: "Starts MacSync when you log in, in the menu bar.", on: true },
-      { label: "Count This Install Anonymously", detail: "A random number your Macs share, once a day, so there's a count of installs. Nothing about you or your Macs.", on: true },
+      { label: "Sync automatically", detail: "Saves this Mac's setup to iCloud seconds after a change, and checks the others.", on: true },
+      { label: "Apply Dock changes when I open the lid", detail: "Brings the Dock up to date by itself when you sit down at a Mac.", on: true },
+      { label: "Update apps and tools automatically", detail: "Homebrew apps, command-line tools, npm and uv, kept current. Off gives you a list in App Updates instead.", on: true },
+      { label: "Update MacSync automatically", detail: "Installs new versions of MacSync when it's idle, and reopens.", on: true },
+      { label: "Open at login", detail: "Starts MacSync when you log in, in the menu bar.", on: true },
+      { label: "Count this install anonymously", detail: "A random number your Macs share, once a day, so there's a count of installs. Nothing about you or your Macs.", on: true },
     ],
   },
   {
-    title: "Sections of the sync window",
-    note: "Each section has an All on switch, and every row has its own.",
+    title: "Pages of the sync window",
+    note: "In the sidebar, like System Settings. Each box has an All on switch, and every row has its own.",
     items: [
-      { label: "Dock", detail: "Switch off to leave this Mac's Dock alone.", on: true },
-      { label: "Apps on your other Macs", detail: "Homebrew apps and apps from their developers.", on: true },
-      { label: "App Store apps", detail: "Opens each one's App Store page for you.", on: true },
-      { label: "Command-line tools", detail: "Homebrew formulae, like ripgrep or bat.", on: true },
-      { label: "App and Homebrew updates", detail: "What's out of date, from → to, with Update All.", on: true },
-      { label: "AI apps", detail: "Well-known AI apps, here or not.", on: true },
-      { label: "ArtCraft", detail: "Every app in ArtCraft Launcher's catalog.", on: true },
-      { label: "Settings", detail: "System settings and the apps you pick.", on: true },
-      { label: "Config files", detail: "Shell, Git, editors, terminals, fonts.", on: true },
-      { label: "AI setup", detail: "Skills, rules, MCP servers, plugins.", on: true },
-      { label: "Developer setup", detail: "Xcode and Android Studio.", on: true },
-      { label: "Login items", detail: "Apps that open when you log in.", on: true },
-      { label: "Extensions and packages", detail: "VS Code, Cursor, npm, uv, taps, simulators, Android SDK.", on: true },
-      { label: "Removed on your other Macs", detail: "Apps you deleted somewhere else.", on: false },
+      { label: "Dock", detail: "The same apps, in the same order, in every Mac's Dock. You pick whose order it follows.", on: true },
+      { label: "Apps", detail: "Apps, App Store apps, command-line tools, and extensions and packages from your other Macs.", on: true },
+      { label: "Creative Apps", detail: "ArtCraft apps and Adobe apps.", on: true },
+      { label: "AI", detail: "Well-known AI apps, and your AI setup: skills, rules, CLAUDE.md and MCP servers, with keys taken out.", on: true },
+      { label: "Settings", detail: "Trackpad, keyboard, Finder, Dock behaviour, hot corners, and the apps you pick.", on: true },
+      { label: "Config Files", detail: "Shell, Git, editors, terminals, app presets, and your Xcode and Android Studio setup.", on: true },
+      { label: "Login and Sign-In", detail: "Apps that open when you log in, and new apps to sign in to.", on: false },
+      { label: "App Updates", detail: "What's out of date, from → to, with Update All.", on: true },
       { label: "Free Up Space", detail: "What takes room on this Mac. Only what's safe is ticked; your own files never are.", on: true },
     ],
   },
 ];
 
-export const dockOrder = [
-  { value: "latest", label: "Last changed" },
-  { value: "one", label: "One Mac" },
+export const versions = [
+  { value: "stable", label: "Stable" },
+  { value: "beta", label: "Beta" },
 ];
 
 export const rowActions = [
@@ -248,7 +242,7 @@ export const craftApps = ["photocraft", "vectorcraft", "pdfcraft", "wordcraft", 
 export const install = [
   { title: "Download", points: ["A disk image, notarized by Apple", "Or install with Homebrew", "Free, for macOS 13 and later"] },
   { title: "Drag into Applications", points: ["The window shows where it goes", "Opened from Downloads? The welcome window moves it", "So it stays put and updates itself"] },
-  { title: "Pick your versions", points: ["Stable: only versions Apple has notarized", "Beta: each version as soon as it's out", "Change it any time in Settings"] },
+  { title: "Pick your versions", points: ["Stable: only versions Apple has notarized", "Beta: each version as soon as it's out", "Change it any time in MacSync Preferences"] },
 ];
 
 export const channels = [
@@ -296,9 +290,9 @@ export const faq = [
   ["Does iCloud sync the Dock or installed apps?", "Not by itself. iCloud syncs files, photos, passwords and some app data, but macOS has no setting that keeps the Dock's layout, your installed apps or most system settings the same on two Macs. MacSync does that, using your iCloud Drive to carry the list."],
   ["How do I keep the same apps on all my Macs?", "MacSync lists the apps your other Macs have and this one doesn't. Homebrew apps install in one click, App Store apps open on their page, and others are downloaded from their developer and checked."],
   ["Is MacSync free?", "Yes. It's free and open source under the MIT license, with no account and no subscription. You can buy its developer a coffee."],
-  ["Does MacSync collect any data?", "Only an anonymous count of installs. Your Macs share one random number and send it with MacSync's version and macOS's major version, at most once a day each. Nothing about you, your Macs, your apps or your settings is sent, and no IP addresses are kept. Settings, Count This Install Anonymously turns it off."],
+  ["Does MacSync collect any data?", "Only an anonymous count of installs. Your Macs share one random number and send it with MacSync's version and macOS's major version, at most once a day each. Nothing about you, your Macs, your apps or your settings is sent, and no IP addresses are kept. Count this install anonymously, in MacSync Preferences, turns it off."],
   ["macOS says it can't verify MacSync", "The download button gives you a version Apple has already notarized, so this shouldn't happen. If it does, open System Settings → Privacy & Security and click Open Anyway, then open MacSync again."],
-  ["What are Stable and Beta?", "Two ways to get updates. Stable waits until Apple has notarized a version. Beta gets it as soon as it's out, before Apple has finished checking it. Every version is signed with MacSync's Developer ID either way. Pick one in the welcome window or in Settings, MacSync Versions."],
+  ["What are Stable and Beta?", "Two ways to get updates. Stable waits until Apple has notarized a version. Beta gets it as soon as it's out, before Apple has finished checking it. Every version is signed with MacSync's Developer ID either way. Pick one in the welcome window or in MacSync Preferences, MacSync versions."],
   ["Do I need an account or a server?", "No. Your setup only goes through your own iCloud Drive. Turn on iCloud Drive on each Mac, signed in to the same Apple Account."],
   ["Will it delete my apps?", "Only when you ask. Remove from All Macs uninstalls an app after you confirm, and each other Mac asks before removing it there. Homebrew uninstalls its own apps; anything else goes to the Trash."],
   ["Why does an app say Install in Terminal?", "Some installers, like Docker Desktop or Adobe's, need your Mac password. MacSync never types a password, so it opens Terminal with the install ready and you type it there. Several at once share one window."],
@@ -309,6 +303,6 @@ export const faq = [
   ["Can it remove Mail and Messages attachments safely?", "Only the ones kept somewhere else, and only the attachments: your messages and conversations stay. For Mail, that's attachments in the mailboxes Mail itself lists as on your IMAP or Exchange server, which keeps every one; Mail downloads one again when you open its message. Mailboxes kept only on your Mac, POP accounts, drafts in any language and the outbox are never touched. For Messages, only with Messages in iCloud on, and only old copies no attachment in Messages points to. Attachments Messages still uses show as Messages attachments in use and always stay. Right before moving, MacSync asks Mail and Messages again, so anything that changed since the scan stays. Each waits until you quit Mail or Messages, and you pick how old: all, a month or older, or a year or older. An attachment whose date isn't known only goes with All."],
   ["Does Free Up Space delete anything?", "No. It moves what you tick to the Trash, where you can put it back, and only things a scan listed in your home folder. It never touches macOS itself, iCloud Drive's own folder or MacSync's sync folder, and nothing it finds is synced to your other Macs. The space comes back when you empty the Trash."],
   ["What if I don't like a change?", "Press Undo in the menu, or open History and restore any of the last 20 applies. Installed apps stay installed."],
-  ["How does it stay up to date?", "MacSync checks for a new version when you open its menu and every ten minutes, and installs it once it isn't busy. Turn that off in Settings, or click Check in the menu."],
+  ["How does it stay up to date?", "MacSync checks for a new version when you open its menu and every ten minutes, and installs it once it isn't busy. Turn that off in MacSync Preferences, or click Check in the menu."],
   ["Is it open source?", "Yes, under the MIT license. The code is on GitHub, and this page's glass is liquidglass, from the same GitHub."],
 ];

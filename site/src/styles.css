@@ -366,3 +366,7 @@ main, .footer { max-width: 1180px; margin: 0 auto; padding: 0 20px; }
 .space-name strong { font-size: 15px; font-weight: 600; }
 .space-name .muted { font-size: 12.5px; }
 .space-size { font-size: 14px; font-variant-numeric: tabular-nums; color: var(--muted); }
+
+/* Switches are blue, as on the Mac. */
+body { --lg-on: #007aff; }
+[data-theme="dark"] body { --lg-on: #0a84ff; }
