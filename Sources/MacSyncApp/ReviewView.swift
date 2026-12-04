@@ -521,63 +521,131 @@ private struct DockPanel: View {
     @ObservedObject var model: AppModel
     /// Nothing to change: this Mac's Dock already is the combined one.
     var matches = false
-    @AppStorage("review.dock.open") private var open = false
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 14) {
-            PanelHeader(symbol: "dock.rectangle", title: "Dock",
-                        subtitle: matches ? "Matches your other Macs" : "Combined from \(plan.sourceMachine)", isExpanded: $open) {
+        VStack(alignment: .leading, spacing: 22) {
+            // What this page does, and its one switch.
+            HStack(spacing: 12) {
+                VStack(alignment: .leading, spacing: 2) {
+                    Text("Keep the Dock the same on every Mac").font(.headline)
+                    Text(status).font(.callout).foregroundStyle(.secondary)
+                }
+                Spacer(minLength: 8)
                 Toggle("Update Dock", isOn: $model.applyDock).toggleStyle(.switch).labelsHidden()
             }
-            if open { content }
+            .padding(14)
+            .glassPanel()
+
+            Group {
+                VStack(alignment: .leading, spacing: 10) {
+                    Text("Your Dock").font(.headline).padding(.leading, 2)
+                    DockStrip(items: plan.targetApps + plan.targetOthers, model: model, added: Set(plan.added.map(\.key)), apps: plan.targetApps)
+                    // What you can do here, said plainly next to the Dock it's about.
+                    HStack(alignment: .top, spacing: 20) {
+                        hint("hand.draw", "Drag an icon", "to change the order on every Mac")
+                        hint("xmark.circle", "Click an icon", "to take it out of every Mac's Dock")
+                    }
+                    .padding(.top, 2)
+                }
+
+                if model.dockArrangement != nil || !model.dockRemovals.isEmpty { pending }
+
+                VStack(alignment: .leading, spacing: 8) {
+                    Text("Order").font(.headline).padding(.leading, 2)
+                    VStack(spacing: 0) {
+                        HStack(spacing: 12) {
+                            VStack(alignment: .leading, spacing: 2) {
+                                Text("Follow the order of")
+                                Text("Every Mac's Dock keeps this order. Apps another Mac adds go next to their neighbours.")
+                                    .font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+                            }
+                            Spacer(minLength: 8)
+                            Menu {
+                                Button("Whichever Mac changed last") { model.setDockOrder(nil) }
+                                Divider()
+                                ForEach(model.overview?.machines ?? []) { mac in
+                                    Button(mac.name + (mac.isThisMac ? " (this Mac)" : "")) { model.setDockOrder(mac.id) }
+                                }
+                            } label: { Text(orderLabel) }
+                            .fixedSize()
+                        }
+                        .padding(.horizontal, 14).padding(.vertical, 10)
+                        if let change = plan.tileSizeChange {
+                            changeRow("Icon size", change.from.map { String(format: "%g", $0) } ?? "Normal", String(format: "%g", change.to))
+                        }
+                        if let change = plan.orientationChange {
+                            changeRow("Position on screen", (change.from ?? "bottom").capitalized, change.to.capitalized)
+                        }
+                    }
+                    .glassPanel()
+                }
+
+                if !plan.removed.isEmpty {
+                    VStack(alignment: .leading, spacing: 8) {
+                        Text("Removed on another Mac").font(.headline).padding(.leading, 2)
+                        HStack(spacing: 10) {
+                            ForEach(plan.removed) { item in DockIcon(item: item, image: model.icon(for: item), badge: .removed, size: 40) }
+                            Spacer(minLength: 0)
+                        }
+                        .padding(14)
+                        .glassPanel()
+                        Text("These come out of this Dock too when you press Apply.").font(.caption).foregroundStyle(.secondary).padding(.horizontal, 4)
+                    }
+                }
+            }
+            .opacity(model.applyDock ? 1 : 0.5)
+            .disabled(!model.applyDock)
         }
-        .padding(16)
+    }
+
+    private var status: String {
+        if !model.applyDock { return "Off. This Mac's Dock stays as it is." }
+        if matches && model.dockArrangement == nil && model.dockRemovals.isEmpty { return "Matches your other Macs." }
+        return "Changes from \(plan.sourceMachine). Press Apply to use them."
+    }
+
+    /// What's been changed here and not applied yet, with the way back.
+    private var pending: some View {
+        HStack(spacing: 12) {
+            Image(systemName: "pencil.circle.fill").font(.title2).foregroundStyle(Color.accentColor)
+            VStack(alignment: .leading, spacing: 2) {
+                Text([model.dockArrangement != nil ? "New order" : nil,
+                      model.dockRemovals.isEmpty ? nil : "\(model.dockRemovals.count) to remove"].compactMap { $0 }.joined(separator: " · "))
+                    .font(.body.weight(.medium))
+                Text("Press Apply to use this on every Mac. Click a marked icon again to keep it.").font(.caption).foregroundStyle(.secondary)
+            }
+            Spacer(minLength: 8)
+            if model.dockArrangement != nil {
+                Button("Reset Order") { model.dockArrangement = nil }
+            }
+        }
+        .padding(14)
         .glassPanel()
-        .opacity(model.applyDock ? 1 : 0.55)
+    }
+
+    private func hint(_ symbol: String, _ action: String, _ result: String) -> some View {
+        HStack(alignment: .firstTextBaseline, spacing: 6) {
+            Image(systemName: symbol).foregroundStyle(.secondary)
+            (Text(action).fontWeight(.medium) + Text(" " + result).foregroundColor(.secondary)).font(.callout)
+        }
+    }
+
+    private func changeRow(_ title: String, _ from: String, _ to: String) -> some View {
+        HStack(spacing: 8) {
+            Text(title)
+            Spacer(minLength: 8)
+            Text(from).foregroundStyle(.secondary)
+            Image(systemName: "arrow.right").font(.caption).foregroundStyle(.tertiary)
+            Text(to)
+        }
+        .padding(.horizontal, 14).padding(.vertical, 10)
+        .overlay(alignment: .top) { Divider().padding(.leading, 14) }
     }
 
     private var orderLabel: String {
         guard let id = model.overview?.dockOrderFrom,
               let mac = model.overview?.machines.first(where: { $0.id == id }) else { return "Whichever Mac changed last" }
         return mac.name + (mac.isThisMac ? " (this Mac)" : "")
-    }
-
-    @ViewBuilder private var content: some View {
-            HStack(spacing: 8) {
-                Text("Order on every Mac").font(.callout).foregroundStyle(.secondary)
-                Menu {
-                    Button("Whichever Mac changed last") { model.setDockOrder(nil) }
-                    Divider()
-                    ForEach(model.overview?.machines ?? []) { mac in
-                        Button(mac.name + (mac.isThisMac ? " (this Mac)" : "")) { model.setDockOrder(mac.id) }
-                    }
-                } label: {
-                    Text(orderLabel).font(.callout.weight(.medium))
-                }
-                .menuStyle(.borderlessButton)
-                .fixedSize()
-                .help("Every Mac's Dock keeps this order. Apps the other Macs add go next to their neighbours.")
-                Spacer()
-            }
-            DockStrip(items: plan.targetApps + plan.targetOthers, model: model, added: Set(plan.added.map(\.key)), apps: plan.targetApps)
-            Text((model.dockArrangement != nil ? "New order: press Apply to use it on every Mac. " : "Drag icons to rearrange. ")
-                 + (model.dockRemovals.isEmpty
-                    ? "Click an icon, or its ×, to remove it from the Dock on every Mac."
-                    : "\(model.dockRemovals.count) marked to remove from every Mac. Press Apply, or click again to keep."))
-                .font(.caption).foregroundStyle(.secondary)
-            if model.dockArrangement != nil {
-                Button("Reset Order") { model.dockArrangement = nil }.glassButton().controlSize(.small)
-            }
-            if !plan.removed.isEmpty {
-                IconRow(title: "Removed on another Mac", items: plan.removed, model: model, badge: .removed)
-            }
-            if let change = plan.tileSizeChange {
-                Text("Icon size \(change.from.map { String(format: "%g", $0) } ?? "default") → \(String(format: "%g", change.to))")
-                    .font(.callout).foregroundStyle(.secondary)
-            }
-            if let change = plan.orientationChange {
-                Text("Position \(change.from ?? "bottom") → \(change.to)").font(.callout).foregroundStyle(.secondary)
-            }
     }
 }
 
@@ -610,7 +678,7 @@ private struct DockStrip: View {
     let apps: [DockItem]
     @State private var dragging: String?
 
-    private let columns = [GridItem(.adaptive(minimum: 40, maximum: 40), spacing: 6)]
+    private let columns = [GridItem(.adaptive(minimum: 54, maximum: 54), spacing: 8)]
 
     private var arrangedApps: [DockItem] {
         guard let order = model.dockArrangement else { return apps }
@@ -632,8 +700,10 @@ private struct DockStrip: View {
             }
             ForEach(Array(others.enumerated()), id: \.offset) { _, item in icon(item) }
         }
-        .padding(10)
-        .background(.primary.opacity(0.05), in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+        // Looks like the Dock itself: a frosted shelf of big icons.
+        .padding(14)
+        .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 20, style: .continuous))
+        .overlay(RoundedRectangle(cornerRadius: 20, style: .continuous).strokeBorder(.primary.opacity(0.08)))
         .animation(.easeInOut(duration: 0.15), value: model.dockArrangement)
         // A drag let go anywhere in the strip, or abandoned: no icon stays dimmed.
         .onDrop(of: [.text], isTargeted: nil) { _ in dragging = nil; return true }
@@ -654,7 +724,9 @@ private struct DockStripIcon: View {
 
     var body: some View {
         let removing = model.dockRemovals.contains(item.key)
-        DockIcon(item: item, image: model.icon(for: item), badge: removing ? .removed : (added ? .added : nil))
+        DockIcon(item: item, image: model.icon(for: item), badge: removing ? .removed : (added ? .added : nil), size: 54)
+            .scaleEffect(hovering && !removing ? 1.08 : 1)
+            .animation(.easeOut(duration: 0.12), value: hovering)
             .contentShape(Rectangle())
             .simultaneousGesture(TapGesture().onEnded { toggle() })
             .overlay(alignment: .topLeading) {
@@ -664,7 +736,7 @@ private struct DockStripIcon: View {
                             Circle().fill(Color(white: 0.25))
                             Image(systemName: "xmark").font(.system(size: 7, weight: .heavy)).foregroundColor(.white)
                         }
-                        .frame(width: 15, height: 15)
+                        .frame(width: 18, height: 18)
                     }
                     .buttonStyle(.plain)
                     .offset(x: -4, y: -4)
@@ -800,6 +872,7 @@ private struct DockIcon: View {
     let item: DockItem
     let image: NSImage?
     let badge: Badge?
+    var size: CGFloat = 40
 
     var body: some View {
         ZStack {
@@ -811,7 +884,7 @@ private struct DockIcon: View {
                 Image(systemName: "app.dashed").font(.system(size: 24)).foregroundStyle(.secondary)
             }
         }
-        .frame(width: 40, height: 40)
+        .frame(width: size, height: size)
         .opacity(badge == .removed ? 0.45 : badge == .waiting ? 0.7 : 1)
         .overlay(alignment: .bottomTrailing) {
             switch badge {
