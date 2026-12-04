@@ -16,15 +16,11 @@ struct DiskPanel: View {
             let chosen = model.selectedDiskItems
             let chosenBytes = chosen.reduce(Int64(0)) { $0 + $1.bytes }
             PanelHeader(symbol: "internaldrive.fill", title: "Free Up Space", subtitle: subtitle(report), isExpanded: $open) {
-                Button(model.scanningDisk ? "Looking…" : "Scan Again") { model.scanDisk() }
-                    .glassButton().controlSize(.small)
+                // Moving what's ticked is the window's Apply button, so there's one way to do it.
+                Button(model.scanningDisk ? "Scanning…" : "Scan Again") { model.scanDisk() }
+                    .buttonStyle(.link)
                     .disabled(model.scanningDisk || !model.trashingDisk.isEmpty)
                     .help("Look at what takes space again. Changes nothing.")
-                if !chosen.isEmpty {
-                    Button("Move \(DiskCleaner.format(chosenBytes)) to Trash") { confirm = true }
-                        .primaryGlassButton().controlSize(.small)
-                        .disabled(model.scanningDisk || !model.trashingDisk.isEmpty)
-                }
             }
             if open {
                 if let report {
@@ -40,7 +36,7 @@ struct DiskPanel: View {
                                 .font(.callout)
                             Spacer(minLength: 6)
                             Button(model.trashingDisk.contains("trash") ? "Emptying…" : "Empty Trash") { model.noteTrashForEmptying(); confirmEmpty = true }
-                                .primaryGlassButton().controlSize(.small)
+                                .glassButton().controlSize(.small)
                                 // Not while something is on its way there: only what you saw goes.
                                 .disabled(!model.trashingDisk.isEmpty)
                         }
@@ -58,10 +54,9 @@ struct DiskPanel: View {
                         Label("Your folders have so many files that the look for big files and duplicates stopped after two minutes.",
                               systemImage: "clock").font(.caption).foregroundStyle(.secondary)
                     }
-                    Text("Nothing is deleted: what you pick goes to the Trash, where you can put it back. Nothing here is synced to your other Macs.")
-                        .font(.caption).foregroundStyle(.secondary)
                     ForEach(CleanupKind.allCases) { kind in
-                        let items = report.items(kind)
+                        // The Trash has its own line above.
+                        let items = report.items(kind).filter { $0.id != "trash" }
                         if !items.isEmpty { DiskKindGroup(kind: kind, items: items, model: model, confirmEmpty: $confirmEmpty) }
                     }
                 } else if model.scanningDisk {
@@ -96,7 +91,7 @@ struct DiskPanel: View {
             parts.append("\(DiskCleaner.format(free)) free of \(DiskCleaner.format(total))")
         }
         parts.append(report.summary)
-        parts.append("looked \(report.scannedAt.formatted(.relative(presentation: .named)))")
+        parts.append(Date().timeIntervalSince(report.scannedAt) < 60 ? "scanned just now" : "scanned \(report.scannedAt.formatted(.relative(presentation: .named)))")
         return parts.joined(separator: " · ")
     }
 }
@@ -175,9 +170,8 @@ private struct DiskKindGroup: View {
                     HStack(spacing: 10) {
                         Image(systemName: "chevron.right").font(.caption.weight(.bold)).foregroundStyle(.secondary)
                             .rotationEffect(.degrees(open.wrappedValue ? 90 : 0)).frame(width: 10)
-                        Image(systemName: kind.symbol).font(.system(size: 13, weight: .semibold)).foregroundStyle(Color.accentColor)
-                            .frame(width: 26, height: 26)
-                            .background(Color.accentColor.opacity(0.14), in: RoundedRectangle(cornerRadius: 7, style: .continuous))
+                        Image(systemName: kind.symbol).font(.system(size: 13)).foregroundStyle(.secondary)
+                            .frame(width: 18)
                         VStack(alignment: .leading, spacing: 1) {
                             Text(kind.title).font(.body.weight(.semibold))
                             Text(kind.explanation).font(.caption).foregroundStyle(.secondary).lineLimit(2)
@@ -195,7 +189,14 @@ private struct DiskKindGroup: View {
             .padding(.vertical, 4)
             if open.wrappedValue {
                 let shown = showAll ? items : Array(items.prefix(40))
-                ForEach(shown) { DiskItemRow(item: $0, model: model, confirmEmpty: $confirmEmpty) }
+                let canMove = shown.filter(\.removable), onlyShown = shown.filter { !$0.removable }
+                ForEach(canMove) { DiskItemRow(item: $0, model: model, confirmEmpty: $confirmEmpty) }
+                if !onlyShown.isEmpty {
+                    Text("Shown so you know what takes space. MacSync doesn't remove these; a button opens the place that can.")
+                        .font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+                        .padding(.leading, 28).padding(.top, canMove.isEmpty ? 0 : 6)
+                    ForEach(onlyShown) { DiskItemRow(item: $0, model: model, confirmEmpty: $confirmEmpty) }
+                }
                 if items.count > shown.count {
                     Button("Show \(items.count - shown.count) more") { showAll = true }.buttonStyle(.link).font(.caption).padding(.leading, 64)
                 }
@@ -223,15 +224,14 @@ private struct DiskItemRow: View {
                 HStack(spacing: 6) {
                     Text(item.name).font(.callout.weight(.medium)).lineLimit(1).truncationMode(.middle)
                     if item.safety == .review {
-                        Text("Look first").font(.caption2.weight(.semibold)).foregroundStyle(Color.warning)
-                            .padding(.horizontal, 5).padding(.vertical, 1)
-                            .background(Color.warning.opacity(0.14), in: Capsule())
+                        Text("Check first").font(.caption).foregroundStyle(Color.warning)
+                            .help("Make sure you don't need it before you tick it")
                     }
                     if item.inICloud == true {
                         Image(systemName: "icloud").font(.caption).foregroundStyle(.secondary).help("In iCloud Drive: it goes from every device")
                     }
                 }
-                Text(item.detail).font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+                Text(item.detail).font(.caption).foregroundStyle(.secondary).lineLimit(2).help(item.detail)
             }
             Spacer(minLength: 8)
             if model.trashingDisk.contains(item.id) {
@@ -256,7 +256,7 @@ private struct DiskItemRow: View {
                     Button(action.title) {
                         if action == .emptyTrash { model.noteTrashForEmptying(); confirmEmpty = true } else { model.perform(action, on: item) }
                     }
-                    .glassButton().controlSize(.small)
+                    .buttonStyle(.link)
                     .disabled(action == .emptyTrash || action == .removeOldSimulators ? !model.trashingDisk.isEmpty : model.trashingDisk.contains(item.id))
                 }
                 if !item.paths.isEmpty {

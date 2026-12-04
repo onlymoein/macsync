@@ -24,7 +24,7 @@ public enum CleanupKind: String, Codable, CaseIterable, Identifiable {
         case .cache: return "Apps keep these to open things faster, and make them again when they need to."
         case .developer: return "Build files, downloads and device symbols that developer tools make again or download again."
         case .leftover: return "Settings and data from apps that aren't on this Mac any more. Nothing changed inside them for a while."
-        case .largeFile: return "Your own files: big ones, and installers you already used. Look before you remove them."
+        case .largeFile: return "Your own files: big ones, and installers you already used. Check them before you tick them."
         case .duplicate: return "Files that are exactly the same, byte for byte. One copy of each always stays."
         case .systemData: return "What macOS counts as System Data, so it isn't a mystery number."
         }
@@ -196,7 +196,7 @@ public struct CleanupReport: Codable, Equatable {
     public var safeBytes: Int64 { safeItems.reduce(0) { $0 + $1.bytes } }
 
     public var summary: String {
-        reclaimable == 0 ? "Nothing to free up" : "\(DiskCleaner.format(reclaimable)) you can free"
+        reclaimable == 0 ? "Nothing to free up" : "Up to \(DiskCleaner.format(reclaimable)) to free"
             + (safeBytes > 0 ? ", \(DiskCleaner.format(safeBytes)) of it safe to remove" : "")
     }
 }
@@ -858,8 +858,8 @@ public struct DiskCleaner {
         }
         var items: [CleanupItem] = []
         if leftoverBytes >= limits.cache {
-            items.append(CleanupItem(kind: .systemData, name: "Messages attachments in iCloud",
-                                     detail: "Old copies of photos and files Messages already keeps in iCloud. Only attachments go: your messages stay, Messages doesn't use these copies, and it downloads an attachment from iCloud when you open it. Nothing is removed from iCloud or your other devices.",
+            items.append(CleanupItem(kind: .systemData, name: "Messages attachments, also in iCloud",
+                                     detail: "Old copies Messages no longer uses. iCloud keeps every one, and Messages downloads it again when you open it. Only the attachments go; your conversations stay, and nothing is removed from iCloud or your other devices.",
                                      paths: leftover.sorted(), bytes: leftoverBytes, safety: .review, modified: newest,
                                      bundleID: "com.apple.MobileSMS", parts: parts.sorted { $0.path < $1.path }, id: "messages-icloud"))
         }
@@ -867,7 +867,7 @@ public struct DiskCleaner {
         if rest >= limits.largeFile {
             items.append(CleanupItem(kind: .systemData, name: "Messages attachments in use",
                                      detail: messagesInICloud()
-                                        ? "Attachments Messages shows from this Mac. They stay, so nothing breaks in your conversations. System Settings lists the biggest if you want to remove some everywhere."
+                                        ? "Photos and files Messages shows from this Mac. They stay, so nothing breaks in your conversations. To remove some on all your devices, use System Settings."
                                         : "Messages in iCloud is off, so these are the only copies on this Mac and they stay. Turn it on in Messages › Settings › iMessage, or remove the biggest in System Settings.",
                                      paths: [], bytes: rest, safety: .info, action: .storageSettings, id: "messages-attachments"))
         }
@@ -968,8 +968,8 @@ public struct DiskCleaner {
             }
         }
         guard bytes >= limits.cache else { return [] }
-        return [CleanupItem(kind: .systemData, name: "Mail attachments on the server",
-                            detail: "Attachments Mail downloaded from your IMAP and Exchange accounts. Only attachments go: your messages stay, your mail server keeps every attachment, and Mail downloads one again when you open its message. Mailboxes kept only on this Mac, drafts and the outbox stay. To stop Mail downloading them all again, set Download Attachments to Recent in Mail › Settings › Accounts.",
+        return [CleanupItem(kind: .systemData, name: "Mail attachments, also on your server",
+                            detail: "Copies Mail downloaded. Your mail server keeps every one, and Mail downloads it again when you open the email. Only the attachments go; your emails, drafts and mailboxes kept only on this Mac stay. To stop Mail downloading them all again, set Download Attachments to Recent in Mail › Settings › Accounts.",
                             paths: paths.sorted(), bytes: bytes, safety: .review, modified: newest, bundleID: "com.apple.mail",
                             parts: parts.sorted { $0.path < $1.path }, id: "mail-attachments")]
     }

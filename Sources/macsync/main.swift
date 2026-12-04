@@ -270,7 +270,7 @@ func printCleanup(_ report: CleanupReport) {
         let size = report.bytes(kind)
         print("\n\(kind.title)\(size > 0 ? " (\(DiskCleaner.format(size)))" : "")")
         for item in items.prefix(15) {
-            let tag = item.safety == .safe ? "safe" : item.safety == .review ? "look first" : "info"
+            let tag = item.safety == .safe ? "safe" : item.safety == .review ? "check first" : "info"
             let size = item.bytes > 0 ? DiskCleaner.format(item.bytes) : ""
             print("  \(item.removable ? item.id : "            ")  \(size.padding(toLength: 10, withPad: " ", startingAt: 0)) \(item.name)  [\(tag)]")
             print("                \(item.detail)")

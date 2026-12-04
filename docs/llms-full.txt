@@ -152,9 +152,9 @@ Install MacSync, a free menu bar app, and click Free Up in its menu. It lists ap
 
 App caches, logs and developer files such as Xcode's DerivedData, device symbols and the Homebrew, npm, uv, pip, Gradle and Cargo caches. Apps and tools make them again when they need them, so these are ticked from the start. An item whose app is open waits until you quit the app.
 
-### What to look at first
+### What to check first
 
-Data left by apps you deleted, big files you haven't opened in a while, installers in Downloads and duplicates are yours, so they're marked Look first and never ticked for you. Of each set of duplicates, one copy always stays, preferably the one outside Downloads.
+Data left by apps you deleted, big files you haven't opened in a while, installers in Downloads and duplicates are yours, so they're marked Check first and never ticked for you. Of each set of duplicates, one copy always stays, preferably the one outside Downloads.
 
 ### Mail and Messages attachments
 

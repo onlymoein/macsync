@@ -335,7 +335,7 @@ function FreeUpSpace() {
                 <label>
                   <input type="checkbox" checked={!gone.has(i.name) && ticked.has(i.name)} disabled={gone.has(i.name)} onChange={() => toggle(i.name)} />
                   <span className="swatch" style={{ background: i.color }} />
-                  <span className="space-name"><strong>{i.name}</strong><span className="muted">{i.kind}{i.safe ? " · makes itself again" : " · look first"}</span></span>
+                  <span className="space-name"><strong>{i.name}</strong><span className="muted">{i.kind}{i.safe ? " · makes itself again" : " · check first"}</span></span>
                   <span className="space-size">{gone.has(i.name) ? "In the Trash" : fmt(i.gb)}</span>
                 </label>
               </li>

@@ -15,8 +15,13 @@ extension Color {
 // MARK: - Glass
 
 extension View {
-    /// A Liquid Glass panel on macOS 26 and later, frosted material before that.
-    @ViewBuilder func glassPanel(cornerRadius: CGFloat = 18) -> some View {
+    /// A content panel: a quiet grey box. Glass belongs to floating bars, not content.
+    func glassPanel(cornerRadius: CGFloat = 12) -> some View {
+        self.background(Color.primary.opacity(0.045), in: RoundedRectangle(cornerRadius: cornerRadius, style: .continuous))
+    }
+
+    /// Liquid Glass for what floats over the content (the Apply bar), frosted material before macOS 26.
+    @ViewBuilder func floatingGlass(cornerRadius: CGFloat = 18) -> some View {
         if #available(macOS 26.0, *) {
             // Glass behind the content, not around it, so colours (badges, status icons) keep their colour.
             self.background { Color.clear.glassEffect(.regular, in: .rect(cornerRadius: cornerRadius)) }
@@ -39,14 +44,7 @@ extension View {
 private struct Backdrop: View {
     @Environment(\.colorScheme) private var scheme
     var body: some View {
-        ZStack {
-            Color(nsColor: .windowBackgroundColor)
-            LinearGradient(colors: [Color(red: 0.23, green: 0.17, blue: 0.84).opacity(scheme == .dark ? 0.32 : 0.14),
-                                    Color(red: 0.12, green: 0.49, blue: 1.0).opacity(scheme == .dark ? 0.18 : 0.08),
-                                    .clear],
-                           startPoint: .topLeading, endPoint: .bottomTrailing)
-        }
-        .ignoresSafeArea()
+        Color(nsColor: .windowBackgroundColor).ignoresSafeArea()
     }
 }
 
@@ -154,7 +152,7 @@ struct ReviewView: View {
     private var header: some View {
         VStack(alignment: .leading, spacing: 6) {
             HStack(alignment: .firstTextBaseline) {
-                Text("Sync your Macs").font(.system(size: 26, weight: .bold, design: .rounded))
+                Text("Sync your Macs").font(.title2.weight(.semibold))
                 Spacer()
                 HStack(spacing: 8) {
                     Button { model.chooseSharedSetup() } label: { Label("Import", systemImage: "square.and.arrow.down") }
@@ -172,12 +170,11 @@ struct ReviewView: View {
                             withAnimation(.snappy) { filter = filter == chip.filter ? nil : chip.filter }
                             if filter != nil { chip.filter.open() }
                         } label: {
-                            Text(chip.label).font(.callout.weight(.medium))
-                                .padding(.horizontal, 10).padding(.vertical, 4)
-                                .foregroundStyle(filter == chip.filter ? Color.white : Color.primary)
-                                .background(filter == chip.filter ? AnyShapeStyle(Color.accentColor) : AnyShapeStyle(.clear),
-                                            in: RoundedRectangle(cornerRadius: 12, style: .continuous))
-                                .glassPanel(cornerRadius: 12)
+                            Text(chip.label).font(.callout)
+                                .padding(.horizontal, 10).padding(.vertical, 3)
+                                .foregroundStyle(filter == chip.filter ? Color.white : Color.secondary)
+                                .background(filter == chip.filter ? AnyShapeStyle(Color.accentColor) : AnyShapeStyle(Color.primary.opacity(0.06)),
+                                            in: Capsule())
                         }
                         .buttonStyle(.plain)
                         .help(filter == chip.filter ? "Show everything again" : "Show only these")
@@ -283,7 +280,7 @@ struct ReviewView: View {
         .controlSize(.large)
         .padding(.horizontal, 16)
         .padding(.vertical, 12)
-        .glassPanel(cornerRadius: 22)
+        .floatingGlass(cornerRadius: 22)
         .padding(14)
     }
 }
@@ -326,17 +323,14 @@ struct PanelHeader<Trailing: View>: View {
     private var label: some View {
         HStack(alignment: .center, spacing: 12) {
             Group {
-                if let mark { Image(nsImage: mark).resizable().interpolation(.high).scaledToFit().padding(5) }
-                else { Image(systemName: symbol).font(.system(size: 15, weight: .semibold)) }
+                if let mark { Image(nsImage: mark).renderingMode(.template).resizable().interpolation(.high).scaledToFit().padding(2) }
+                else { Image(systemName: symbol).font(.system(size: 14)) }
             }
-                .foregroundStyle(.white)
-                .frame(width: 30, height: 30)
-                .background(LinearGradient(colors: [Color(red: 0.23, green: 0.17, blue: 0.84), Color(red: 0.12, green: 0.49, blue: 1.0)],
-                                           startPoint: .topLeading, endPoint: .bottomTrailing),
-                            in: RoundedRectangle(cornerRadius: 8, style: .continuous))
+                .foregroundStyle(.secondary)
+                .frame(width: 20, height: 20)
             VStack(alignment: .leading, spacing: 1) {
                 Text(title).font(.headline)
-                if let subtitle { Text(subtitle).font(.callout).foregroundStyle(.secondary).multilineTextAlignment(.leading) }
+                if let subtitle { Text(subtitle).font(.subheadline).foregroundStyle(.secondary).multilineTextAlignment(.leading) }
             }
         }
     }
@@ -1705,7 +1699,7 @@ extension ReviewView {
                      "/Library/Application Support/MobileSync/Backup/0001", 21.5, .review),
                 item(.systemData, "Moving wallpapers (12)", "Wallpaper and screen saver videos macOS downloaded. The one you used last stays; any other downloads again when you pick it.",
                      "/Library/Application Support/com.apple.wallpaper/aerials/videos/0001.mov", 7.4, .review),
-                item(.systemData, "Messages attachments in use", "Attachments Messages shows from this Mac. They stay, so nothing breaks in your conversations. System Settings lists the biggest if you want to remove some everywhere.", "", 9.8, .info,
+                item(.systemData, "Messages attachments in use", "Photos and files Messages shows from this Mac. They stay, so nothing breaks in your conversations. To remove some on all your devices, use System Settings.", "", 9.8, .info,
                      action: .storageSettings, id: "messages-attachments"),
                 item(.systemData, "The Trash", "What you moved to the Trash still takes space until it's emptied.", "", 4.2, .info, action: .emptyTrash, id: "trash"),
                 item(.systemData, "Purgeable space", "iCloud copies, caches and snapshots macOS removes by itself when it needs the room.", "", 12.6, .info),

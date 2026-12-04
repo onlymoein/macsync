@@ -1,5 +1,16 @@
 # Changelog
 
+## 1.1.6
+
+A calmer, simpler look, and clearer words in Free Up Space.
+
+- **Less on screen:** panels are quiet grey boxes on a plain window, without the glass and colour wash. Section icons are plain symbols, not coloured tiles. Glass is kept for the bar with Apply.
+- **A slimmer menu:** a plain header, and one row along the bottom: Sync Now, then History, Share and Settings as icons. Open a Shared Setup and Buy Me a Coffee are in the Settings menu.
+- **Free Up Space has one way to move things:** the window's Apply button. Scan Again and the row buttons are plain links, the Trash shows once, and long descriptions are two lines (point at one for the rest).
+- **Rows you can't tick are set apart:** in each group, what MacSync can move comes first. Below a short note come the rows it only shows so you know what takes space, like Messages attachments in use, Docker's disk, the Trash and purgeable space. Their button opens the place that can remove them.
+- **Names say why they're safe:** *Mail attachments, also on your server* and *Messages attachments, also in iCloud*. Their descriptions are shorter and start with what matters.
+- **Check first** replaces Look first, and the summary reads *Up to 128 GB to free, 52 GB of it safe to remove · scanned just now*.
+
 ## 1.1.5
 
 - **Clearer Messages rows:** the attachments Messages still uses are now called *Messages attachments in use*, so they no longer look like a second copy of *Messages attachments in iCloud*. Only the iCloud row can be moved to the Trash; the ones in use always stay.

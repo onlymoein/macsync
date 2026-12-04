@@ -48,10 +48,9 @@ struct MenuView: View {
     private var header: some View {
         HStack(spacing: 10) {
             Image(systemName: model.menuBarSymbol)
-                .font(.system(size: 15, weight: .semibold))
-                .foregroundStyle(.white)
-                .frame(width: 30, height: 30)
-                .background(RoundedRectangle(cornerRadius: 8, style: .continuous).fill(Color.accentColor.gradient))
+                .font(.system(size: 16))
+                .foregroundStyle(Color.accentColor)
+                .frame(width: 22)
             VStack(alignment: .leading, spacing: 1) {
                 Text("MacSync").font(.headline)
                 // One line, always: a longer one would change the menu's height.
@@ -86,11 +85,16 @@ struct MenuView: View {
         }
     }
 
+    /// One slim row: Sync on the left, the rest as icons. Import and Coffee live in Settings.
     private var toolbar: some View {
         HStack(spacing: 2) {
-            ToolbarButton(title: model.isSyncing ? "Syncing" : "Sync", symbol: "arrow.triangle.2.circlepath",
-                          help: "Save this Mac and check your other Macs now") { model.syncNow() }
-                .disabled(model.isSyncing || model.isApplying)
+            Button { model.syncNow() } label: {
+                Label(model.isSyncing ? "Syncing…" : "Sync Now", systemImage: "arrow.triangle.2.circlepath")
+            }
+            .buttonStyle(.borderless)
+            .disabled(model.isSyncing || model.isApplying)
+            .help("Save this Mac and check your other Macs now")
+            Spacer()
             ToolbarButton(title: "History", symbol: "clock.arrow.circlepath", help: "What changed and when") {
                 model.showHistory = true
                 ReviewWindow.shared.show(model: model)
@@ -99,22 +103,10 @@ struct MenuView: View {
                 ReviewWindow.shared.show(model: model)
                 model.requestShare = true
             }
-            ToolbarButton(title: "Import", symbol: "square.and.arrow.down", help: "Open a setup a friend shared with you") {
-                model.chooseSharedSetup()
-            }
-            ToolbarButton(title: "Coffee", symbol: "cup.and.saucer", help: "Buy me a coffee: MacSync is free") {
-                NSWorkspace.shared.open(URL(string: "https://buymeacoffee.com/onlymoein")!)
-            }
-            // A menu's label is drawn in one line, so the word sits under it separately.
-            VStack(spacing: 3) {
-                settingsMenu
-                Text("Settings").font(.caption2)
-            }
-            .frame(maxWidth: .infinity)
-            .padding(.vertical, 5)
+            settingsMenu.frame(width: 30, height: 26)
         }
-        .padding(.horizontal, 8)
-        .padding(.vertical, 6)
+        .padding(.horizontal, 12)
+        .padding(.vertical, 8)
     }
 
     private var settingsMenu: some View {
@@ -139,6 +131,9 @@ struct MenuView: View {
                     .help("A random number shared by your Macs, once a day, so there's a count of installs. Nothing about you or your Macs.")
             }
             Divider()
+            Button { NSWorkspace.shared.open(URL(string: "https://buymeacoffee.com/onlymoein")!) } label: {
+                Label("Buy Me a Coffee…", systemImage: "cup.and.saucer")
+            }
             Button("Quit MacSync") { NSApp.terminate(nil) }.keyboardShortcut("q")
         } label: {
             Image(systemName: "gearshape").font(.system(size: 15))
@@ -158,9 +153,9 @@ private struct MenuSection<Content: View>: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 2) {
-            Text(title.uppercased())
-                .font(.caption2.weight(.semibold))
-                .foregroundStyle(.tertiary)
+            Text(title)
+                .font(.caption.weight(.semibold))
+                .foregroundStyle(.secondary)
                 .padding(.horizontal, 14)
                 .padding(.bottom, 2)
             VStack(spacing: 0) { content }
@@ -171,7 +166,7 @@ private struct MenuSection<Content: View>: View {
     }
 }
 
-/// An icon over a short word, like Control Center.
+/// An icon-only button; its name is in the tooltip and for VoiceOver.
 private struct ToolbarButton: View {
     let title: String
     let symbol: String
@@ -182,12 +177,8 @@ private struct ToolbarButton: View {
 
     var body: some View {
         Button(action: action) {
-            VStack(spacing: 3) {
-                Image(systemName: symbol).font(.system(size: 15))
-                Text(title).font(.caption2)
-            }
-            .frame(maxWidth: .infinity)
-            .padding(.vertical, 5)
+            Image(systemName: symbol).font(.system(size: 14))
+                .frame(width: 30, height: 26)
             .background(RoundedRectangle(cornerRadius: 7).fill(Color.primary.opacity(hovering && isEnabled ? 0.08 : 0)))
             .contentShape(Rectangle())
         }

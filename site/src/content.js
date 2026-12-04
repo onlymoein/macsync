@@ -124,7 +124,7 @@ export const rowActions = [
 export const sections = [
   { id: "menu", label: "Menu bar", shot: "menu", wide: false, title: "The menu bar menu",
     text: "Click the MacSync icon at the top of your screen.",
-    points: ["Each Mac, when it last saved, and which has the latest changes", "Warns when a Mac needs a MacSync update", "Updates for apps, tools and MacSync in one place", "Sync, History, Share, Import, Coffee and Settings along the bottom"] },
+    points: ["Each Mac, when it last saved, and which has the latest changes", "Warns when a Mac needs a MacSync update", "Updates for apps, tools and MacSync in one place", "Sync Now, History, Share and Settings in one slim row"] },
   { id: "dock", label: "Dock", shot: "dock", title: "One Dock for all your Macs",
     text: "The combined Dock every Mac will get.",
     points: ["Drag icons to change the order", "Click one, or its ×, to take it off every Dock", "Pick whose order wins", "Changes on another Mac show up live"] },
