@@ -64,11 +64,13 @@ private struct Backdrop: View {
 
 /// A page of the sync window, listed in its sidebar like System Settings' panes.
 enum ReviewPage: String, CaseIterable, Identifiable, Hashable {
-    case dock, apps, creative, ai, settings, files, updates, signIn, disk, history
+    case summary, preferences, dock, apps, creative, ai, settings, files, updates, signIn, disk, history
     var id: String { rawValue }
 
     var title: String {
         switch self {
+        case .summary: return "Summary"
+        case .preferences: return "MacSync Preferences"
         case .dock: return "Dock"
         case .apps: return "Apps"
         case .creative: return "Creative Apps"
@@ -84,6 +86,8 @@ enum ReviewPage: String, CaseIterable, Identifiable, Hashable {
 
     var symbol: String {
         switch self {
+        case .summary: return "sparkles.rectangle.stack.fill"
+        case .preferences: return "slider.horizontal.3"
         case .dock: return "dock.rectangle"
         case .apps: return "square.grid.2x2.fill"
         case .creative: return "paintbrush.pointed.fill"
@@ -100,6 +104,8 @@ enum ReviewPage: String, CaseIterable, Identifiable, Hashable {
     /// The tile's colour, as System Settings colours its panes.
     var color: Color {
         switch self {
+        case .summary: return .purple
+        case .preferences: return .gray
         case .dock: return .blue
         case .apps: return .indigo
         case .creative: return .pink
@@ -116,6 +122,8 @@ enum ReviewPage: String, CaseIterable, Identifiable, Hashable {
     /// One line under the page's title saying what it's for.
     var summary: String {
         switch self {
+        case .summary: return "What's waiting on this Mac, and one click to sync it all."
+        case .preferences: return "How and when MacSync syncs and updates."
         case .dock: return "The same apps, in the same order, in every Mac's Dock."
         case .apps: return "Apps and tools your other Macs have, and ones you removed from all of them."
         case .creative: return "ArtCraft and Adobe apps, installed and kept current on every Mac."
@@ -138,15 +146,40 @@ enum ReviewPage: String, CaseIterable, Identifiable, Hashable {
             .background(color.gradient, in: RoundedRectangle(cornerRadius: size * 0.24, style: .continuous))
     }
 
-    /// The sidebar's groups, as System Settings groups its panes.
-    static let groups: [[ReviewPage]] = [[.dock, .apps, .creative, .ai], [.settings, .files, .signIn], [.updates, .disk, .history]]
+    /// The sidebar's groups, as System Settings groups its panes. Preferences is the row above them.
+    static let groups: [[ReviewPage]] = [[.summary], [.dock, .apps, .creative, .ai], [.settings, .files, .signIn], [.updates, .disk, .history]]
+
+    /// Words people might search for, besides the title and its line.
+    var keywords: String {
+        switch self {
+        case .summary: return "overview status sync everything ai apple intelligence"
+        case .preferences: return "preferences automatic login updates beta stable channel coffee welcome import"
+        case .dock: return "dock icons order layout"
+        case .apps: return "homebrew app store install tools cask formula remove"
+        case .creative: return "artcraft adobe photoshop illustrator creative cloud"
+        case .ai: return "claude codex cursor chatgpt mcp skills rules"
+        case .settings: return "trackpad keyboard finder mouse hot corners defaults app settings"
+        case .files: return "zsh shell git ssh config dotfiles editor terminal xcode android studio"
+        case .signIn: return "login items open at login sign in password"
+        case .updates: return "upgrade outdated brew macsync version"
+        case .disk: return "storage cleanup cache trash mail messages attachments system data space"
+        case .history: return "undo restore point changes"
+        }
+    }
+
+    func matches(_ search: String) -> Bool {
+        let words = search.lowercased().split(separator: " ")
+        let text = (title + " " + summary + " " + keywords).lowercased()
+        return words.allSatisfy { text.contains($0) }
+    }
 }
 
 struct ReviewView: View {
     @ObservedObject var model: AppModel
     @State private var sharing = false
     @State private var confirmDiskTrash = false
-    @AppStorage("review.page") private var page: ReviewPage = .dock
+    @AppStorage("review.page") private var page: ReviewPage = .summary
+    @State private var search = ""
 
     var body: some View {
         NavigationSplitView {
@@ -174,17 +207,22 @@ struct ReviewView: View {
 
     private var sidebar: some View {
         List(selection: Binding<ReviewPage?>(get: { page }, set: { if let new = $0 { page = new } })) {
-            ForEach(Array(ReviewPage.groups.enumerated()), id: \.offset) { _, group in
-                Section {
+            if search.isEmpty || ReviewPage.preferences.matches(search) {
+                PreferencesRow().tag(ReviewPage.preferences)
+            }
+            ForEach(Array(ReviewPage.groups.enumerated()), id: \.offset) { _, all in
+                let group = search.isEmpty ? all : all.filter { $0.matches(search) }
+                if !group.isEmpty { Section {
                     ForEach(group) { item in
                         Label { Text(item.title) } icon: { item.tile(size: 20) }
                             .badge(count(item))
                             .tag(item)
                     }
-                }
+                } }
             }
         }
         .listStyle(.sidebar)
+        .searchable(text: $search, placement: .sidebar, prompt: "Search")
         .navigationSplitViewColumnWidth(min: 190, ideal: 210, max: 260)
         // What's happening, under the list, as Mail shows its activity.
         .safeAreaInset(edge: .bottom) { status.padding(12) }
@@ -241,7 +279,7 @@ struct ReviewView: View {
             VStack(alignment: .leading, spacing: 14) {
                 pageHeader
                 if let report = model.lastReport { ResultPanel(report: report, model: model) }
-                if model.overview == nil, page != .disk, page != .history {
+                if model.overview == nil, ![.disk, .history, .preferences].contains(page) {
                     HStack(spacing: 8) { ProgressView().controlSize(.small); Text("Looking at your Macs…").foregroundStyle(.secondary) }
                         .frame(maxWidth: .infinity, minHeight: 120)
                 } else {
@@ -286,6 +324,10 @@ struct ReviewView: View {
 
     @ViewBuilder private var pageContent: some View {
         switch page {
+        case .summary:
+            SummaryPage(model: model, page: $page)
+        case .preferences:
+            PreferencesPage(model: model)
         case .dock:
             if let plan = model.overview?.dockPlan ?? model.overview?.dockPreview {
                 DockPanel(plan: plan, model: model, matches: model.overview?.dockPlan == nil)

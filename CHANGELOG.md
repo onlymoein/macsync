@@ -5,6 +5,9 @@
 Built the way Apple's own Mac apps are.
 
 - **Liquid Glass, for real:** MacSync was built so macOS treated it as an older app and drew it without Liquid Glass (a Swift 6.4 build bug, swiftlang/swift-build#1887). It's now marked as built with the current SDK, so the window, toolbar and buttons get the system's glass.
+- **Summary first:** a short summary of what's waiting, written on your Mac by Apple Intelligence when it's on (plain words otherwise, and nothing leaves your Mac), and **Sync Everything**: one click saves this Mac, applies the Dock, settings and files, installs the apps from your other Macs and runs the updates. A restore point is saved first; Free Up Space is never part of it. Six tiles below jump to each page.
+- **Your preferences, top left:** like the Apple Account row in System Settings, this Mac's name opens MacSync Preferences: syncing, updates, versions, open at login, and the rest of what was in the menu's Settings.
+- **Search:** a search field at the top of the sidebar, as in System Settings, finds a page by name or by what's on it (try "trackpad", "mcp" or "cache").
 - **A sidebar, like System Settings:** Dock, Apps, Creative Apps, AI, Settings, Config Files, Login and Sign-In, Updates, Free Up Space and History, each with a coloured icon and a count of what's waiting. Each page opens with its icon, name and a line saying what it's for.
 - **A toolbar:** Import and Share, then Apply on the right as the one blue button. Undo shows there after an Apply.
 - **Clean boxes:** light grey groups on white, one spacing throughout, and a section never repeats its page's name.
