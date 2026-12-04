@@ -1,5 +1,10 @@
 # Changelog
 
+## 2.0.8
+
+- **Quit Messages and Move works:** Messages takes more than 10 seconds to quit. Quit and Move gave up before it did, so its attachments stayed waiting. It now waits up to two minutes, brings Messages forward after ten seconds in case it's asking something, and keeps trying until what waited is in the Trash. Only then does it open Messages again.
+- **A progress bar while moving:** quitting an app or moving to the Trash shows a bar under the space bar. It fills as files move, with a percentage.
+
 ## 2.0.7
 
 - **Free Up Space says what it's waiting for:** when something you ticked belongs to an app that's open (Raycast's cache, say), Apply sets it to wait until that app quits. The panel now says so under the space bar, naming the app and the size, with a Quit and Move button, and the group reads "Waits for Raycast to quit". Before, it only said "1 waiting until you quit its app".
