@@ -44,13 +44,21 @@ extension View {
     }
 
     @ViewBuilder func primaryGlassButton() -> some View {
-        if #available(macOS 26.0, *) { self.buttonStyle(.glassProminent) } else { self.buttonStyle(.borderedProminent) }
+        if #available(macOS 26.0, *), !offscreenPictures { self.buttonStyle(.glassProminent) } else { self.buttonStyle(.borderedProminent) }
     }
 
     @ViewBuilder func glassButton() -> some View {
-        if #available(macOS 26.0, *) { self.buttonStyle(.glass) } else { self.buttonStyle(.bordered) }
+        if #available(macOS 26.0, *), !offscreenPictures { self.buttonStyle(.glass) } else { self.buttonStyle(.bordered) }
     }
 }
+
+/// Test builds drawing the website's pictures offscreen: glass buttons don't draw there, and take the
+/// text beside them with them, so those pictures use the plain buttons.
+#if UIPROBE
+private let offscreenPictures = ProcessInfo.processInfo.environment["MACSYNC_UI_PROBE_SECTIONS"] != nil
+#else
+private let offscreenPictures = false
+#endif
 
 /// A soft brand-coloured wash behind the glass, so the panels have something to refract.
 private struct Backdrop: View {
@@ -1222,7 +1230,10 @@ private struct ToRemovePanel: View {
     @AppStorage("review.toRemove.open") private var open = false
     @State private var confirmAll = false
 
-    private var list: [MissingApp] { model.overview?.toRemove ?? [] }
+    /// Test builds only: a fixed list for the website's picture.
+    var demo: [MissingApp]? = nil
+
+    private var list: [MissingApp] { demo ?? model.overview?.toRemove ?? [] }
 
     var body: some View {
         if !list.isEmpty {
@@ -2000,7 +2011,16 @@ extension ReviewView {
         case "apps": panel = AnyView(AppsPanel(kind: .apps, model: model))
         case "appStore": panel = AnyView(AppsPanel(kind: .appStore, model: model))
         case "tools": panel = AnyView(AppsPanel(kind: .tools, model: model))
-        case "toRemove": panel = AnyView(ToRemovePanel(model: model))
+        case "toRemove":
+            // The demo Mac's own removal doesn't always reach this list in a probe run: show one, for the website.
+            let demo = model.overview?.toRemove.isEmpty == false ? nil : [
+                MissingApp(app: AppRef(source: .cask, name: "rectangle"), fromMachines: ["Mac Studio"],
+                           detail: AppDetail(displayName: "Rectangle", bundleID: "com.knollsoft.Rectangle")),
+                MissingApp(app: AppRef(source: .formula, name: "jq"), fromMachines: ["Mac Studio"],
+                           detail: AppDetail(displayName: "jq", summary: "Command-line JSON processor")),
+            ]
+            UserDefaults.standard.set(true, forKey: "review.toRemove.open")
+            panel = AnyView(ToRemovePanel(model: model, demo: demo))
         case "settings":
             panel = o?.settingsPlan.map { AnyView(SettingsPanel(plan: $0, model: model)) } ?? AnyView(SettingsMatchPanel(model: model))
         case "history": panel = AnyView(HistoryPanel(model: model))

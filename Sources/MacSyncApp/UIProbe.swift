@@ -9,6 +9,8 @@ import SwiftUI
 enum UIProbe {
     static func runIfRequested(model: AppModel) {
         let env = ProcessInfo.processInfo.environment
+        // The website's window picture in dark mode, without touching the Mac's own appearance.
+        if env["MACSYNC_DEMO_DARK"] != nil { NSApp.appearance = NSAppearance(named: .darkAqua) }
         if env["MACSYNC_UI_PROBE_WAKE"] != nil {
             // Pretend the lid was just opened, then report what the Dock looks like a bit later.
             Task {

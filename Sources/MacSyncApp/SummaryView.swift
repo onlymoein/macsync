@@ -187,7 +187,7 @@ struct PreferencesRow: View {
                 .frame(width: 36, height: 36)
                 .background((thisMac?.color(among: all) ?? .blue).gradient, in: Circle())
             VStack(alignment: .leading, spacing: 1) {
-                Text(Host.current().localizedName ?? "This Mac").font(.headline).lineLimit(1)
+                Text(thisMac?.name ?? Host.current().localizedName ?? "This Mac").font(.headline).lineLimit(1)
                 Text("MacSync Preferences").font(.caption).foregroundStyle(.secondary)
             }
         }
