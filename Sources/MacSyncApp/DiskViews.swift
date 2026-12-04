@@ -155,7 +155,9 @@ private struct DiskKindGroup: View {
     var body: some View {
         let removable = items.filter(\.removable)
         let ticked = removable.filter { model.diskSelection.contains($0.id) }
-        let bytes = (removable.isEmpty ? items : removable).reduce(Int64(0)) { $0 + $1.bytes }
+        // What can go with each item's age choice, so the total matches the rows under it.
+        let bytes = removable.isEmpty ? items.reduce(Int64(0)) { $0 + $1.bytes }
+            : removable.reduce(Int64(0)) { $0 + $1.limited(to: model.diskAge($1)).bytes }
         VStack(alignment: .leading, spacing: 4) {
             HStack(spacing: 10) {
                 if removable.isEmpty {
@@ -258,7 +260,10 @@ private struct DiskItemRow: View {
                 let age = model.diskAge(item)
                 let part = item.limited(to: age)
                 VStack(alignment: .trailing, spacing: 3) {
-                    Text(DiskCleaner.format(part.bytes)).font(.callout.monospacedDigit()).foregroundStyle(.secondary)
+                    // "of 2.33 GB" says what the rest is, so a small or zero part doesn't look like a mistake.
+                    Text(part.bytes == 0 ? "None, of \(DiskCleaner.format(item.bytes))"
+                         : age == .all ? DiskCleaner.format(part.bytes) : "\(DiskCleaner.format(part.bytes)) of \(DiskCleaner.format(item.bytes))")
+                        .font(.callout.monospacedDigit()).foregroundStyle(.secondary)
                         .help(age == .all ? "All of it" : "\(DiskCleaner.format(part.bytes)) of \(DiskCleaner.format(item.bytes)) is \(age.title.lowercased())")
                     Picker("", selection: Binding(get: { age }, set: { model.diskAges[item.id] = $0 })) {
                         ForEach(CleanupAge.allCases) { Text($0.title).tag($0) }
