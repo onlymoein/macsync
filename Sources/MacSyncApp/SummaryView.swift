@@ -286,8 +286,9 @@ struct MacsRow: View {
                 }
             }
             Text("Your Macs")
+            // No count, as Family has none: this Mac is the row above, the circles are the others,
+            // and a number next to them read as more Macs than there are.
             Spacer(minLength: 0)
-            if !machines.isEmpty { Text("\(machines.count)").foregroundStyle(.secondary) }
         }
     }
 }
