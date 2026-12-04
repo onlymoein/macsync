@@ -701,44 +701,55 @@ struct UpdatesPanel: View {
 struct AIAppsPanel: View {
     @ObservedObject var model: AppModel
     @AppStorage("review.ai.open") private var open = false
+    @AppStorage("review.ai.missing.open") private var showMissing = true
 
     private var missing: [AIAppStatus] { model.aiApps.filter { !$0.isInstalled } }
     private var installed: [AIAppStatus] { model.aiApps.filter(\.isInstalled) }
     private var toUpdate: [AIAppStatus] { installed.filter(\.needsUpdate) }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 12) {
-            PanelHeader(symbol: "sparkles", title: "AI apps",
-                        subtitle: model.aiApps.isEmpty ? "Loading the well-known AI apps…"
-                            : "\(installed.count) of \(model.aiApps.count) on this Mac" + (toUpdate.isEmpty ? "" : " · \(toUpdate.count) to update")
-                            + " · ChatGPT, Claude, Gemini, Grok, Copilot, Perplexity and more",
-                        isExpanded: $open) {
-                if !toUpdate.isEmpty {
-                    Button("Update All \(toUpdate.count)") { model.updateAI(toUpdate) }.glassButton().controlSize(.small)
-                }
-                if !missing.isEmpty {
-                    Menu("Install All \(missing.count)") {
-                        Button("On All Macs") { model.installAI(missing, everywhere: true) }
-                        Button("On This Mac Only") { model.installAI(missing, everywhere: false) }
+        VStack(alignment: .leading, spacing: 14) {
+            // The apps here, in their own box.
+            VStack(alignment: .leading, spacing: 12) {
+                PanelHeader(symbol: "sparkles", title: "AI apps",
+                            subtitle: model.aiApps.isEmpty ? "Loading the well-known AI apps…"
+                                : "\(installed.count) of \(model.aiApps.count) on this Mac" + (toUpdate.isEmpty ? "" : " · \(toUpdate.count) to update"),
+                            isExpanded: $open) {
+                    if !toUpdate.isEmpty {
+                        Button("Update All \(toUpdate.count)") { model.updateAI(toUpdate) }.glassButton().controlSize(.small)
                     }
-                    .menuStyle(.button).fixedSize().controlSize(.small)
+                }
+                if open {
+                    Text("Installed on all Macs, an app is offered on your other Macs too, and App Updates keeps it current.")
+                        .font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+                    if !installed.isEmpty { RowsBox(installed, id: \.id) { row($0) } }
                 }
             }
-            if open {
-                Text("Homebrew apps install by themselves; App Store apps open their page. Installed on all Macs, an app is offered on your other Macs too, and Updates keeps it current.")
-                    .font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
-                if !installed.isEmpty {
-                    Text("On this Mac").font(.headline).padding(.leading, 2).padding(.top, 4)
-                    RowsBox(installed, id: \.id) { row($0) }
+            .padding(16)
+            .glassPanel()
+
+            // The ones to get, in a box of their own that folds away.
+            if !missing.isEmpty {
+                VStack(alignment: .leading, spacing: 12) {
+                    PanelHeader(symbol: "arrow.down.circle", title: "Not on this Mac yet",
+                                subtitle: "\(missing.count) more AI apps · ChatGPT, Gemini, Grok, Copilot, Perplexity and others",
+                                isExpanded: $showMissing) {
+                        Menu("Install All \(missing.count)") {
+                            Button("On All Macs") { model.installAI(missing, everywhere: true) }
+                            Button("On This Mac Only") { model.installAI(missing, everywhere: false) }
+                        }
+                        .menuStyle(.button).fixedSize().controlSize(.small)
+                    }
+                    if showMissing {
+                        Text("Homebrew apps install by themselves; App Store apps open their page.")
+                            .font(.caption).foregroundStyle(.secondary)
+                        RowsBox(missing, id: \.id) { row($0) }
+                    }
                 }
-                if !missing.isEmpty {
-                    Text("Not on this Mac yet").font(.headline).padding(.leading, 2).padding(.top, 4)
-                    RowsBox(missing, id: \.id) { row($0) }
-                }
+                .padding(16)
+                .glassPanel()
             }
         }
-        .padding(16)
-        .glassPanel()
         .onAppear { if model.aiApps.isEmpty { model.loadAIApps() } }
     }
 
