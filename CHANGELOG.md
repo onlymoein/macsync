@@ -1,5 +1,10 @@
 # Changelog
 
+## 2.0.3
+
+- **Quit Mail and Move:** Mail and Messages attachments you ticked while Mail or Messages was open now have a link next to them that quits the app, moves them to the Trash and opens the app again. If the app doesn't quit (a draft to save, say), nothing moves and it stays open.
+- **The menu's progress bar no longer covers Sync Now:** it's the thin line above the bottom row, filling as the work goes.
+
 ## 2.0.2
 
 - **Removed from all Macs has its own box:** on the Apps page, apps removed from every Mac sit in a box of their own that folds away, closed until you want one back, instead of a long list under Shared from this Mac. Each row says which Mac removed it, with Bring Back.
