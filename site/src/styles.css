@@ -334,6 +334,10 @@ main, .footer { max-width: 1180px; margin: 0 auto; padding: 0 20px; }
 .channel p { margin: 0; font-size: 14.5px; }
 .install .hero-cta { margin: 6px 0 0; align-items: center; }
 .text-link { color: var(--ink-2); font-weight: 560; }
+.frame-panel { width: 100%; }
+.frame-panel img { width: 100%; height: auto; display: block; }
+.frame-panel.is-crop .shot { display: block; max-height: 620px; overflow: hidden;
+  -webkit-mask-image: linear-gradient(#000 80%, transparent); mask-image: linear-gradient(#000 80%, transparent); }
 .frame-welcome { max-width: 520px; justify-self: center; width: 100%; }
 .frame-welcome img { width: 100%; height: auto; display: block; }
 @media (max-width: 600px) { .channels { grid-template-columns: minmax(0, 1fr); } }

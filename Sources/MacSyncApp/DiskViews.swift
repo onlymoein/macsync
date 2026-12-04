@@ -55,8 +55,9 @@ struct DiskPanel: View {
                               systemImage: "clock").font(.caption).foregroundStyle(.secondary)
                     }
                     ForEach(CleanupKind.allCases) { kind in
-                        // The Trash has its own line above.
-                        let items = report.items(kind).filter { $0.id != "trash" }
+                        // The Trash has its own line above. Only what can be freed: from here, or with a
+                        // button to the place that can. Space nobody can free (purgeable) isn't listed.
+                        let items = report.items(kind).filter { $0.id != "trash" && ($0.removable || $0.action != nil) }
                         if !items.isEmpty {
                             DiskKindGroup(kind: kind, items: items, model: model, confirmEmpty: $confirmEmpty)
                                 .padding(.horizontal, 12).padding(.vertical, 8)
@@ -196,7 +197,7 @@ private struct DiskKindGroup: View {
                 let canMove = shown.filter(\.removable), onlyShown = shown.filter { !$0.removable }
                 ForEach(canMove) { DiskItemRow(item: $0, model: model, confirmEmpty: $confirmEmpty) }
                 if !onlyShown.isEmpty {
-                    Text("Shown so you know what takes space. MacSync doesn't remove these; a button opens the place that can.")
+                    Text("MacSync can't move these to the Trash itself. Each button opens the place where you can free it.")
                         .font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
                         .padding(.leading, 28).padding(.top, 12).padding(.bottom, 2)
                     ForEach(onlyShown) { DiskItemRow(item: $0, model: model, confirmEmpty: $confirmEmpty) }
@@ -227,7 +228,10 @@ private struct DiskItemRow: View {
             VStack(alignment: .leading, spacing: 2) {
                 HStack(spacing: 6) {
                     Text(item.name).font(.callout.weight(.medium)).lineLimit(1).truncationMode(.middle)
-                    if item.safety == .review {
+                    if let app = model.diskWaitingApp(item) {
+                        Label("Moves when you quit \(app)", systemImage: "clock").font(.caption).foregroundStyle(.secondary)
+                            .help("\(app) is open, so this waits. MacSync moves it to the Trash as soon as you quit \(app).")
+                    } else if item.safety == .review {
                         Text("Check first").font(.caption).foregroundStyle(Color.warning)
                             .help("Make sure you don't need it before you tick it")
                     }

@@ -8,6 +8,11 @@ extension AppModel {
         // The screenshot build shows made-up items and never looks at the disk.
         if ProcessInfo.processInfo.environment["MACSYNC_UI_PROBE"] != nil { return }
         if cleanupReport == nil, let report = engine.cleaner.lastReport() { show(report, resetSelection: true) }
+        // Ticked while its app was open, and the app was quit while MacSync wasn't looking: move it now.
+        let waiting = (cleanupReport?.lastResult?.waiting ?? []).filter { item in
+            item.bundleID.map { NSRunningApplication.runningApplications(withBundleIdentifier: $0).isEmpty } ?? false
+        }
+        if !waiting.isEmpty, !scanningDisk, trashingDisk.isEmpty { moveToTrash(waiting); return }
         if !scanningDisk, trashingDisk.isEmpty, engine.cleaner.isDue() { scanDisk() } else { refreshTrash() }
     }
 
@@ -39,6 +44,26 @@ extension AppModel {
             trashingDisk.subtract(items.map(\.id))
             diskProgress = nil
             if let report = cleaner.lastReport() { show(report, resetSelection: false) }
+        }
+    }
+
+    /// The app an item waits for: it was ticked while that app was open.
+    func diskWaitingApp(_ item: CleanupItem) -> String? {
+        guard let waiting = cleanupReport?.lastResult?.waiting.first(where: { $0.id == item.id }), let id = waiting.bundleID else { return nil }
+        guard NSRunningApplication.runningApplications(withBundleIdentifier: id).first != nil else { return nil }
+        return NSWorkspace.shared.urlForApplication(withBundleIdentifier: id)
+            .map { FileManager.default.displayName(atPath: $0.path).replacingOccurrences(of: ".app", with: "") } ?? "its app"
+    }
+
+    /// What waited for an app (Mail, Messages) moves to the Trash once that app quits.
+    func moveWaitingDiskItems(quit bundleID: String) {
+        let items = (cleanupReport?.lastResult?.waiting ?? []).filter { $0.bundleID == bundleID }
+        guard !items.isEmpty else { return }
+        Task { @MainActor [weak self] in
+            // A moment later, so an app that's only restarting is left alone.
+            try? await Task.sleep(nanoseconds: 5_000_000_000)
+            guard let self, NSRunningApplication.runningApplications(withBundleIdentifier: bundleID).isEmpty else { return }
+            self.moveToTrash(items)
         }
     }
 

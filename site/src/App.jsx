@@ -18,6 +18,11 @@ function Shot({ name, alt, className = "", eager = false }) {
   );
 }
 
+/** A real picture of one part of the app, in a glass frame. `crop` shows the top of a tall one. */
+function Panel({ name, alt, crop = false }) {
+  return <Glass className={`frame frame-panel${crop ? " is-crop" : ""}`}><Shot name={name} alt={alt} /></Glass>;
+}
+
 function Section({ id, eyebrow, title, lead, children, className = "" }) {
   return (
     <section id={id} className={`section ${className}`}>
@@ -293,52 +298,12 @@ function Inside() {
 // MARK: Free Up Space
 
 function FreeUpSpace() {
-  const items = c.spaceDemo;
-  const [ticked, setTicked] = useState(() => new Set(items.filter((i) => i.safe).map((i) => i.name)));
-  const [gone, setGone] = useState(new Set());
-  const total = 245, used = 212;
-  const left = items.filter((i) => !gone.has(i.name));
-  const picked = left.filter((i) => ticked.has(i.name));
-  const pickedGB = picked.reduce((a, i) => a + i.gb, 0);
-  const freedGB = items.filter((i) => gone.has(i.name)).reduce((a, i) => a + i.gb, 0);
-  const toggle = (name) => setTicked((t) => { const n = new Set(t); n.has(name) ? n.delete(name) : n.add(name); return n; });
-  const fmt = (gb) => `${gb.toFixed(1)} GB`;
   return (
-    <Section id="space" eyebrow="New in 1.1 · Free Up Space" title="Find what fills your Mac, and get it back"
+    <Section id="space" eyebrow="Free Up Space" title="Find what fills your Mac, and get it back"
       lead="MacSync shows what takes room on your disk, each thing explained in plain words, and moves what you don't need to the Trash. Nothing is deleted, and nothing about it leaves your Mac.">
       <div className="split">
         <Checks items={c.spacePoints} />
-        <Glass className="card demo">
-          <div className="demo-head">
-            <Tile icon="disk" color="#34c759" size={38} />
-            <div>
-              <strong>{fmt(total - used + freedGB)} free of {total} GB</strong>
-              <span className="muted">{freedGB ? `${fmt(freedGB)} moved to the Trash` : `${fmt(left.reduce((a, i) => a + i.gb, 0))} you could get back`}</span>
-            </div>
-            {left.length === 0 || (!picked.length && freedGB)
-              ? <Button size="small" onClick={() => { setGone(new Set()); setTicked(new Set(items.filter((i) => i.safe).map((i) => i.name))); }}>Again</Button>
-              : <Button size="small" variant="filled" disabled={!picked.length} onClick={() => setGone((g) => new Set([...g, ...picked.map((i) => i.name)]))}>
-                  Move {fmt(pickedGB)} to Trash
-                </Button>}
-          </div>
-          <div className="diskbar" role="img" aria-label="Disk use by kind">
-            <span style={{ flex: used - items.reduce((a, i) => a + i.gb, 0), background: "var(--muted)" , opacity: .35 }} />
-            {items.map((i) => <span key={i.name} className={gone.has(i.name) ? "is-gone" : ""} style={{ flex: gone.has(i.name) ? 0.0001 : i.gb, background: i.color }} />)}
-            <span style={{ flex: total - used + freedGB, background: "transparent" }} />
-          </div>
-          <ul className="space-list">
-            {items.map((i) => (
-              <li key={i.name} className={gone.has(i.name) ? "is-gone" : ""}>
-                <label>
-                  <input type="checkbox" checked={!gone.has(i.name) && ticked.has(i.name)} disabled={gone.has(i.name)} onChange={() => toggle(i.name)} />
-                  <span className="swatch" style={{ background: i.color }} />
-                  <span className="space-name"><strong>{i.name}</strong><span className="muted">{i.kind}{i.safe ? " · makes itself again" : " · check first"}</span></span>
-                  <span className="space-size">{gone.has(i.name) ? "In the Trash" : fmt(i.gb)}</span>
-                </label>
-              </li>
-            ))}
-          </ul>
-        </Glass>
+        <Panel name="section-disk" alt="Free Up Space in MacSync: app caches, developer files, big files and System Data, each with its size." crop />
       </div>
     </Section>
   );
@@ -347,42 +312,12 @@ function FreeUpSpace() {
 // MARK: Homebrew
 
 function Homebrew() {
-  const [done, setDone] = useState(-1);
-  const running = done >= 0 && done < c.outdatedDemo.length;
-  useEffect(() => {
-    if (!running) return;
-    const t = setTimeout(() => setDone((d) => d + 1), 900);
-    return () => clearTimeout(t);
-  }, [done, running]);
-  const finished = done >= c.outdatedDemo.length;
   return (
-    <Section id="homebrew" eyebrow="Homebrew, handled" title="Every app and tool, up to date on every Mac"
-      lead="MacSync keeps Homebrew apps and command-line tools current, the way Raycast does, and tells you what changed.">
+    <Section id="homebrew" eyebrow="App Updates" title="Every app and tool, up to date on every Mac"
+      lead="MacSync keeps Homebrew apps, command-line tools and packages current, the way Raycast does, and tells you what changed.">
       <div className="split">
         <Checks items={c.homebrewPoints} />
-        <Glass className="card demo">
-          <div className="demo-head">
-            <Tile icon="mug" color="#ff9f0a" size={38} />
-            <div>
-              <strong>{finished ? "Apps and tools are up to date" : `${c.outdatedDemo.length - Math.max(done, 0)} updates for apps and tools`}</strong>
-              <span className="muted">{running ? `Updating ${c.outdatedDemo[done].name}…` : finished ? "Updated 4 with Homebrew" : "Checked just now"}</span>
-            </div>
-            {finished
-              ? <Button size="small" onClick={() => setDone(-1)}>Again</Button>
-              : <Button size="small" variant="filled" disabled={running} onClick={() => setDone(0)}>Update All</Button>}
-          </div>
-          <Progress value={finished ? 1 : Math.max(done, 0) / c.outdatedDemo.length} aria-label="Update progress" />
-          <ul className="outdated">
-            {c.outdatedDemo.map((item, i) => (
-              <li key={item.name} className={i < done || finished ? "is-done" : i === done ? "is-now" : ""}>
-                <span className="kind">{item.kind}</span>
-                <strong>{item.name}</strong>
-                <span className="muted ver">{item.from} → {item.to}</span>
-                <span className="state">{i < done || finished ? <Icon name="check" size={16} stroke={2.4} /> : i === done ? "Updating" : "Waiting"}</span>
-              </li>
-            ))}
-          </ul>
-        </Glass>
+        <Panel name="section-updates" alt="App Updates in MacSync: three updates, each with its old and new version, and Update All." />
       </div>
     </Section>
   );
@@ -397,24 +332,21 @@ function hue(name) {
 }
 
 function AIApps() {
-  const [where, setWhere] = useState("all");
   return (
     <Section id="ai" eyebrow="AI apps" title="Every well-known AI app, on all your Macs"
-      lead="One list of the AI apps people use, whether you have them yet or not. Install one or all, and Update All when a newer one is out.">
-      <div className="ai-bar">
-        <SegmentedControl aria-label="Where to install" value={where} onValueChange={setWhere}
-          items={[{ value: "all", label: "All Macs" }, { value: "here", label: "This Mac" }]} />
-        <span className="muted">{where === "all" ? "Each of your Macs installs it, and keeps it current." : "Only this Mac gets it; the others leave it switched off."}</span>
+      lead="One list of the AI apps people use, whether you have them yet or not. Install one or all, and App Updates keeps them current.">
+      <div className="split">
+        <div className="share-copy">
+          <Checks items={c.aiApps.length ? [
+            `${c.aiApps.length} apps: ${c.aiApps.slice(0, 6).map(([n]) => n).join(", ")} and more`,
+            "Install on all your Macs, or only this one",
+            "The ones you don't have yet sit in their own box, closed until you want them",
+            "Apps that update themselves are handed to Homebrew so they stay current too",
+          ] : []} />
+          <p className="note">Homebrew installs most of them. Grok and Muse from Meta open their App Store page.</p>
+        </div>
+        <Panel name="section-ai-apps" alt="AI apps in MacSync: the ones on this Mac, and a box of the ones not on it yet." />
       </div>
-      <GlassGroup spacing={6} className="ai-grid">
-        {c.aiApps.map(([name, maker]) => (
-          <Glass key={name} className="ai-app">
-            <span className="ai-avatar" style={{ "--h": hue(name) }}>{name[0]}</span>
-            <span><strong>{name}</strong><small>{maker}</small></span>
-          </Glass>
-        ))}
-      </GlassGroup>
-      <p className="note">Homebrew installs most of them. Grok and Muse from Meta open their App Store page. Apps that update themselves, like ChatGPT and Claude, are handed to Homebrew so they stay current too.</p>
     </Section>
   );
 }
@@ -442,11 +374,6 @@ function Developers() {
 // MARK: Share
 
 function Share() {
-  const [name, setName] = useState("Mehdi");
-  const [on, setOn] = useState(() => Object.fromEntries(c.shareSections.map((s) => [s.label, s.on])));
-  const [made, setMade] = useState(false);
-  const count = Object.values(on).filter(Boolean).length;
-  const mb = (0.4 + (on["AI setup"] ? 3.4 : 0) + (on["Config files"] ? 0.2 : 0)).toFixed(1);
   return (
     <Section id="share" eyebrow="Share my setup" title="Give a friend your whole setup in one file"
       lead="Choose the sections, save the file, and send it with AirDrop, Messages or Mail. Your friend double-clicks it and picks what to take.">
@@ -462,25 +389,7 @@ function Share() {
           ]} />
           <p className="never-line"><Icon name="lock" size={15} /> Never in it: passwords, keys, tokens or any file with one, your fonts, app data, your Dock or your history.</p>
         </div>
-        <Glass className="card sheet">
-          <div className="sheet-head">
-            <Tile icon="share" color="#0a84ff" size={40} />
-            <div><strong>Share your setup</strong><span className="muted">They'll see "{name.trim() || "A friend"}'s setup"</span></div>
-          </div>
-          <Input aria-label="Your name" value={name} onValueChange={setName} placeholder="Your name" />
-          <ul className="option-list compact">
-            {c.shareSections.map((s) => (
-              <li key={s.label}>
-                <div><strong>{s.label}</strong><span>{s.detail}</span></div>
-                <Switch aria-label={s.label} checked={on[s.label]} onCheckedChange={(v) => { setOn((o) => ({ ...o, [s.label]: v })); setMade(false); }} />
-              </li>
-            ))}
-          </ul>
-          <div className="sheet-foot">
-            <span className="muted">{made ? `Saved "${name.trim() || "My"}'s MacSync setup.macsync"` : count ? `About ${mb} MB` : "Choose at least one section"}</span>
-            <Button variant="filled" disabled={!count} onClick={() => setMade(true)}>Share…</Button>
-          </div>
-        </Glass>
+        <Panel name="section-share" alt="Share your setup in MacSync: your name, a switch for each section, and Share." />
       </div>
     </Section>
   );

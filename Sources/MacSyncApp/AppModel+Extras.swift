@@ -70,6 +70,7 @@ extension AppModel {
             for await note in NSWorkspace.shared.notificationCenter.notifications(named: NSWorkspace.didTerminateApplicationNotification) {
                 guard let self else { return }
                 let app = note.userInfo?[NSWorkspace.applicationUserInfoKey] as? NSRunningApplication
+                if let id = app?.bundleIdentifier { self.moveWaitingDiskItems(quit: id) }
                 guard let id = app?.bundleIdentifier, self.upgradeReport?.waiting.contains(where: { $0.bundleID == id }) == true else { continue }
                 Task { @MainActor [weak self] in
                     try? await Task.sleep(nanoseconds: 20_000_000_000)
