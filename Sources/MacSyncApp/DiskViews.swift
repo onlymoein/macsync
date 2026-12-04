@@ -30,21 +30,31 @@ struct DiskPanel: View {
                             .font(.caption).foregroundStyle(result.failures.isEmpty ? Color.secondary : Color.warning)
                         ForEach(result.failures, id: \.self) { Text($0).font(.caption).foregroundStyle(Color.warning) }
                     }
+                    // Quitting an app or moving to the Trash: a bar, filling as files move.
+                    if !model.quittingForDisk.isEmpty || (!model.trashingDisk.isEmpty && !model.diskActionRunning) {
+                        VStack(alignment: .leading, spacing: 4) {
+                            HStack {
+                                Text(model.diskProgress ?? "Moving to the Trash…").font(.callout)
+                                Spacer()
+                                if let part = model.diskFraction {
+                                    Text(part, format: .percent.precision(.fractionLength(0))).font(.callout.monospacedDigit()).foregroundStyle(.secondary)
+                                }
+                            }
+                            if let part = model.diskFraction { ProgressView(value: part).progressViewStyle(.linear) }
+                            else { ProgressView().progressViewStyle(.linear) }
+                        }
+                    }
                     // Ticked while its app is open (Raycast, Mail…): say which app, and offer to finish it.
-                    ForEach(model.diskWaitingApps, id: \.app) { waiting in
+                    if model.quittingForDisk.isEmpty { ForEach(model.diskWaitingApps, id: \.app) { waiting in
                         HStack(spacing: 10) {
                             Label("\(DiskCleaner.format(waiting.bytes)) waits for \(waiting.app) to quit. It moves to the Trash as soon as it does.",
                                   systemImage: "clock").font(.callout)
                             Spacer(minLength: 6)
-                            if model.quittingForDisk.isEmpty {
-                                Button("Quit \(waiting.app) and Move") { if let item = waiting.items.first { model.quitAndMove(item) } }
-                                    .glassButton().controlSize(.small)
-                                    .disabled(!model.trashingDisk.isEmpty)
-                            } else {
-                                ProgressView().controlSize(.small)
-                            }
+                            Button("Quit \(waiting.app) and Move") { if let item = waiting.items.first { model.quitAndMove(item) } }
+                                .glassButton().controlSize(.small)
+                                .disabled(!model.trashingDisk.isEmpty)
                         }
-                    }
+                    } }
                     if let trash = report.items.first(where: { $0.id == "trash" }), trash.bytes > 0 {
                         HStack(spacing: 10) {
                             Label("\(DiskCleaner.format(trash.bytes)) is in the Trash. The space comes back when it's emptied.", systemImage: "trash")

@@ -95,6 +95,8 @@ final class AppModel: ObservableObject {
     @Published var cleanupReport: CleanupReport?
     @Published var scanningDisk = false
     @Published var diskProgress: String?
+    /// How far a move to the Trash has got, 0 to 1; nil while there's no telling (quitting an app).
+    @Published var diskFraction: Double?
     /// Items on their way to the Trash.
     @Published var trashingDisk: Set<String> = []
     @Published var diskActionFailures: [String] = []

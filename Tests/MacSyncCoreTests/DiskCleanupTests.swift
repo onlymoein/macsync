@@ -170,6 +170,21 @@ final class DiskCleanupTests: XCTestCase {
         XCTAssertEqual(cleaner.lastReport()?.lastResult?.waiting.map(\.id) ?? [], [])
     }
 
+    func testMovingReportsHowFarAlongUpToAllOfIt() throws {
+        try file("Library/Caches/com.one.app/cache.db")
+        try file("Library/Caches/com.two.app/cache.db")
+        try file("Library/Caches/com.three.app/cache.db")
+        let cleaner = self.cleaner(installed: [("com.one.app", "One"), ("com.two.app", "Two"), ("com.three.app", "Three")],
+                                   running: ["com.three.app"])
+        let items = cleaner.scan().items.filter { $0.bundleID != nil }
+        var seen: [Double] = []
+        let result = cleaner.moveToTrash(items, fraction: { seen.append($0) })
+        XCTAssertEqual(result.waiting.count, 1)
+        XCTAssertEqual(seen.first, 0)
+        XCTAssertEqual(seen.last, 1, "what waits counts as handled, so the bar ends full")
+        XCTAssertEqual(seen, seen.sorted(), "the bar only moves forward")
+    }
+
     func testNeverMovesProtectedFoldersOrAnythingOutsideHome() {
         let cleaner = cleaner()
         XCTAssertNotNil(cleaner.refusal("/etc/hosts"))

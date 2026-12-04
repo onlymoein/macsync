@@ -45,11 +45,14 @@ extension AppModel {
         guard !items.isEmpty, !scanningDisk, !diskActionRunning, trashingDisk.isDisjoint(with: items.map(\.id)) else { return }
         trashingDisk.formUnion(items.map(\.id))
         let cleaner = engine.cleaner
-        _ = await Blocking { cleaner.moveToTrash(items) { message in
+        _ = await Blocking { cleaner.moveToTrash(items, progress: { message in
             Task { @MainActor [weak self] in self?.diskProgress = message }
-        } }.value
+        }, fraction: { part in
+            Task { @MainActor [weak self] in self?.diskFraction = part }
+        }) }.value
         trashingDisk.subtract(items.map(\.id))
         diskProgress = nil
+        diskFraction = nil
         if let report = cleaner.lastReport() { show(report, resetSelection: false) }
     }
 
@@ -71,27 +74,47 @@ extension AppModel {
         let sent = apps.map { $0.terminate() }
         diskLog.notice("Quit and Move: asked \(id, privacy: .public) to quit (\(apps.count) running, sent \(sent, privacy: .public))")
         Task { @MainActor in
+            @MainActor func running() -> Bool { !NSRunningApplication.runningApplications(withBundleIdentifier: id).isEmpty }
+            @MainActor func stillWaiting() -> [CleanupItem] { (self.cleanupReport?.lastResult?.waiting ?? []).filter { $0.bundleID == id } }
+            // Messages can take a while to quit. Wait up to two minutes; after ten seconds show it,
+            // in case it's asking something, but keep waiting rather than give up.
             var waited = 0
-            while waited < 20, !NSRunningApplication.runningApplications(withBundleIdentifier: id).isEmpty {
+            while waited < 240, running() {
                 try? await Task.sleep(nanoseconds: 500_000_000)
                 waited += 1
+                if waited == 20 {
+                    diskLog.notice("Quit and Move: \(id, privacy: .public) still running after 10s")
+                    NSRunningApplication.runningApplications(withBundleIdentifier: id).first?.activate()
+                    diskProgress = "Waiting for \(name) to quit. If it's asking something, answer it, or quit it with ⌘Q."
+                }
             }
-            if !NSRunningApplication.runningApplications(withBundleIdentifier: id).isEmpty {
-                // Still open after 10 seconds: it's asking something (a draft to save), or it said no.
-                // Show it, so its question isn't hidden; once it quits, the watcher moves these.
-                diskLog.notice("Quit and Move: \(id, privacy: .public) still running after 10s")
-                NSRunningApplication.runningApplications(withBundleIdentifier: id).first?.activate()
-                diskActionFailures = ["\(name) didn't quit. If it's asking something, answer it, or quit it with ⌘Q: what waits for it moves to the Trash as soon as it does."]
+            if running() {
+                diskActionFailures = ["\(name) didn't quit. Quit it with ⌘Q: what waits for it moves to the Trash as soon as it does."]
                 diskProgress = nil
                 quittingForDisk.remove(id)
                 return
             }
+            // Gone from the Dock a moment before it's really gone: give it a second, then move,
+            // and try again while anything still waits (it may still have been closing).
+            try? await Task.sleep(nanoseconds: 1_000_000_000)
             diskLog.notice("Quit and Move: \(id, privacy: .public) quit, moving \(items.count) items")
-            diskProgress = "Moving to the Trash…"
-            await moveToTrashNow(items)
+            var tries = 0
+            while tries < 10 {
+                let left = tries == 0 ? items : stillWaiting()
+                if left.isEmpty || running() { break }
+                diskProgress = "Moving to the Trash…"
+                await moveToTrashNow(left)
+                if stillWaiting().isEmpty { break }
+                tries += 1
+                try? await Task.sleep(nanoseconds: 1_000_000_000)
+            }
             diskProgress = nil
+            diskFraction = nil
             quittingForDisk.remove(id)
-            if let url { _ = try? await NSWorkspace.shared.openApplication(at: url, configuration: NSWorkspace.OpenConfiguration()) }
+            if !stillWaiting().isEmpty, !running() {
+                diskActionFailures = ["\(name) quit, but its files didn't move. Press Apply to try again."]
+            }
+            if let url, !running() { _ = try? await NSWorkspace.shared.openApplication(at: url, configuration: NSWorkspace.OpenConfiguration()) }
         }
     }
 
@@ -119,12 +142,15 @@ extension AppModel {
 
     /// What waited for an app (Mail, Messages) moves to the Trash once that app quits.
     func moveWaitingDiskItems(quit bundleID: String) {
-        let items = (cleanupReport?.lastResult?.waiting ?? []).filter { $0.bundleID == bundleID }
-        guard !items.isEmpty, !quittingForDisk.contains(bundleID) else { return }
+        guard (cleanupReport?.lastResult?.waiting ?? []).contains(where: { $0.bundleID == bundleID }) else { return }
         Task { @MainActor [weak self] in
-            // A moment later, so an app that's only restarting is left alone.
+            // A moment later, so an app that's only restarting is left alone. Whether Quit and Move
+            // is handling it is asked then, not now: it may have stopped waiting in the meantime.
             try? await Task.sleep(nanoseconds: 5_000_000_000)
-            guard let self, NSRunningApplication.runningApplications(withBundleIdentifier: bundleID).isEmpty else { return }
+            guard let self, !self.quittingForDisk.contains(bundleID),
+                  NSRunningApplication.runningApplications(withBundleIdentifier: bundleID).isEmpty else { return }
+            let items = (self.cleanupReport?.lastResult?.waiting ?? []).filter { $0.bundleID == bundleID }
+            guard !items.isEmpty else { return }
             self.moveToTrash(items)
         }
     }

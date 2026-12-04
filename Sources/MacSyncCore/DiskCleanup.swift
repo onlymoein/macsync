@@ -1191,8 +1191,19 @@ public struct DiskCleaner {
     /// Moves these to the Trash, where you can put them back. Only items from the last scan move;
     /// one whose app is open waits until you quit it.
     @discardableResult
-    public func moveToTrash(_ items: [CleanupItem], progress: (String) -> Void = { _ in }) -> CleanupResult {
+    public func moveToTrash(_ items: [CleanupItem], progress: (String) -> Void = { _ in },
+                            fraction: (Double) -> Void = { _ in }) -> CleanupResult {
         var result = CleanupResult(finishedAt: now())
+        // How far along, by paths: Messages attachments are thousands of small files.
+        let total = max(1, items.reduce(0) { $0 + $1.paths.count })
+        var handled = 0
+        var shown = -1
+        func step(_ n: Int = 1) {
+            handled += n
+            let percent = min(100, handled * 100 / total)
+            if percent != shown { shown = percent; fraction(Double(percent) / 100) }
+        }
+        fraction(0)
         let scanned = Dictionary((lastReport()?.items ?? []).map { ($0.id, $0) }, uniquingKeysWith: { a, _ in a })
         // What moved, with its size, and what was gone already: both leave the saved report.
         var moved: [String: Int64] = [:]
@@ -1201,6 +1212,7 @@ public struct DiskCleaner {
             // What the scan found, not what the caller says: paths can't be slipped in.
             guard var item = scanned[asked.id], item.removable else {
                 result.failures.append("\(asked.name): not in the last scan. Scan again first.")
+                step(asked.paths.count)
                 continue
             }
             // Only part of it, like attachments a month or older: still only what the scan listed.
@@ -1209,9 +1221,11 @@ public struct DiskCleaner {
                 item.parts = item.parts?.filter { wanted.contains($0.path) }
                 item.paths = item.paths.filter(wanted.contains)
                 item.bytes = item.parts?.reduce(0) { $0 + $1.bytes } ?? 0
-                guard !item.paths.isEmpty else { continue }
+                guard !item.paths.isEmpty else { step(asked.paths.count); continue }
             }
-            if let id = item.bundleID, isRunning(id) { result.waiting.append(item); continue }
+            if let id = item.bundleID, isRunning(id) { result.waiting.append(item); step(asked.paths.count); continue }
+            // Paths the scan listed but that stay (still in use) count as handled too.
+            step(max(0, asked.paths.count - item.paths.count))
             progress("Moving \(item.name) to the Trash…")
             // Messages and Mail are asked again now: what they use may have changed since the scan.
             let paths = stillRemovable(item)
@@ -1225,7 +1239,9 @@ public struct DiskCleaner {
             var done = item
             done.paths = []
             done.bytes = 0
+            step(item.paths.count - paths.count)
             for path in paths {
+                defer { step() }
                 if let why = refusal(path) {
                     if why == "it's gone already" { gone.insert(path) } else { problems.append(why) }
                     continue
