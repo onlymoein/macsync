@@ -142,7 +142,8 @@ export const sections = [
     points: ["Install All, Update All or Remove All", "Checked against checksums and the signature", "Installed in the launcher's folder", "A bar with each step and its percent", "Homebrew's list kept true, nothing downloaded twice"] },
   { id: "disk", label: "Free Up Space", shot: "disk", title: "Free Up Space",
     text: "What takes room on this Mac, each thing explained, with a tick to move it to the Trash.",
-    points: ["App caches and developer files: Xcode builds and test devices, Homebrew, npm, uv, Gradle, Android images and more", "Data left by apps you deleted, grouped by app",
+    points: ["A bar split into what fills the disk, by kind, biggest first in its legend, so System Data no longer hides your own files",
+      "App caches and developer files: Xcode builds and test devices, Homebrew, npm, uv, Gradle, Android images and more", "Data left by apps you deleted, grouped by app",
       "Big files you haven't opened in a while, old installers, exact duplicates and downloaded moving wallpapers",
       "Mail and Messages attachments, only those your mail server or iCloud keeps: all, a month or older, or a year or older",
       "Inside System Data: iPhone backups, Docker, snapshots and purgeable space, each with a button to deal with it",
@@ -171,6 +172,7 @@ export const sections = [
 ];
 
 export const spacePoints = [
+  "A bar that shows what fills the disk: apps, documents, code, photos, app data, temporary files, macOS and System Data",
   "Caches and developer files: Xcode, Homebrew, npm, uv, Gradle, Cargo",
   "Leftovers of apps you deleted, grouped by app",
   "Big files you haven't opened in months, old installers, exact duplicates",
@@ -282,6 +284,7 @@ macsync files
 # what takes space, then move what's safe to the Trash
 macsync clean
 macsync clean --safe
+macsync clean --sizes
 macsync clean --empty-trash`;
 
 export const faq = [

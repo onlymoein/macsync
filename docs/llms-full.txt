@@ -143,7 +143,7 @@ Install MacSync, a free menu bar app, and click Free Up in its menu. It lists ap
 ### Step by step
 
 1. Install MacSync and open its menu in the menu bar.
-2. Under Storage, click Free Up. MacSync looks at the disk; it changes nothing.
+2. Under Storage, click Free Up. MacSync looks at the disk; it changes nothing. The bar at the top shows what fills it: apps, documents, code, photos, app data, temporary files, macOS and System Data.
 3. Open each group to see what's in it. Caches and developer files are ticked for you.
 4. Tick anything else you want gone, then press Apply or Move to Trash.
 5. Press Empty Trash to get the space back.
@@ -162,7 +162,7 @@ Mail keeps a copy of every attachment it downloads, and Messages keeps photos an
 
 ### What System Data is
 
-macOS lumps iPhone and iPad backups, Messages attachments, Time Machine's local snapshots, the Trash, downloaded moving wallpapers and purgeable space into System Data. MacSync shows each with its size, and a button for the ones only their own app can remove, like Docker or Messages.
+macOS lumps iPhone and iPad backups, Messages attachments, Time Machine's local snapshots, the Trash, downloaded moving wallpapers and purgeable space into System Data. MacSync shows each with its size, and a button for the ones only their own app can remove, like Docker or Messages. Its bar also counts your code, app data and temporary files on their own, so System Data is only what's really left over.
 
 ### Full Disk Access
 
@@ -170,7 +170,7 @@ Optional. With it, MacSync also sees iPhone backups, Mail and Messages attachmen
 
 ### From Terminal
 
-macsync clean lists everything with an id. macsync clean --safe moves what's safe to the Trash, macsync clean --trash id,id moves the ones you name, --older-than month or year picks how old Mail and Messages attachments must be, and macsync clean --empty-trash empties the Trash.
+macsync clean lists everything with an id. macsync clean --safe moves what's safe to the Trash, macsync clean --trash id,id moves the ones you name, --older-than month or year picks how old Mail and Messages attachments must be, macsync clean --sizes adds up what fills the disk by kind, and macsync clean --empty-trash empties the Trash.
 
 ## How to sync the Dock between Macs
 

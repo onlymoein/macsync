@@ -1,5 +1,9 @@
 # Changelog
 
+## 2.0.9
+
+- **See what fills your disk:** the bar in Free Up Space is split into what takes the space: Apps, Documents, Code and projects, Photos, Music and Movies, iCloud Drive, Mail and Messages, App data, Developer tools, Caches, Temporary files, Other files, macOS and System Data. Each has its own colour, and the legend lists them biggest first. System Data is only what's left over now, so your own files don't hide in it. It's added up after the scan, so the list shows up as fast as before. `macsync clean --sizes` prints it too.
+
 ## 2.0.8
 
 - **Quit Messages and Move works:** Messages takes more than 10 seconds to quit. Quit and Move gave up before it did, so its attachments stayed waiting. It now waits up to two minutes, brings Messages forward after ten seconds in case it's asking something, and keeps trying until what waited is in the Trash. Only then does it open Messages again.
