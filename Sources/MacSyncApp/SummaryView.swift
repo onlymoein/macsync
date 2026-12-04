@@ -175,13 +175,16 @@ struct SummaryPage: View {
 
 /// The top of the sidebar, like the Apple Account row in System Settings: this Mac, and MacSync's preferences.
 struct PreferencesRow: View {
+    /// This Mac in the synced list, for its colour; its name before the first sync.
+    var thisMac: MachineSummary?
     var body: some View {
         HStack(spacing: 10) {
-            Image(systemName: "macbook.and.iphone")
-                .font(.system(size: 15, weight: .medium))
+            Image(systemName: MachineSummary.symbol(for: thisMac?.name ?? Host.current().localizedName ?? ""))
+                .resizable().scaledToFit().fontWeight(.medium)
                 .foregroundStyle(.white)
+                .padding(9)
                 .frame(width: 36, height: 36)
-                .background(LinearGradient(colors: [.blue, .indigo], startPoint: .topLeading, endPoint: .bottomTrailing), in: Circle())
+                .background((thisMac?.color ?? .blue).gradient, in: Circle())
             VStack(alignment: .leading, spacing: 1) {
                 Text(Host.current().localizedName ?? "This Mac").font(.headline).lineLimit(1)
                 Text("MacSync Preferences").font(.caption).foregroundStyle(.secondary)
@@ -270,7 +273,7 @@ struct MacsRow: View {
                         .resizable().scaledToFit().padding(4)
                         .foregroundStyle(.white)
                         .frame(width: 20, height: 20)
-                        .background(Circle().fill(Color.blue.gradient))
+                        .background(Circle().fill(mac.color.gradient))
                         .overlay(Circle().stroke(Color(nsColor: .windowBackgroundColor), lineWidth: 1.5))
                         .zIndex(Double(3 - index))
                 }
@@ -281,17 +284,17 @@ struct MacsRow: View {
             }
             Text("Your Macs")
             Spacer(minLength: 0)
-            if machines.count > 1 { Text("\(machines.count)").foregroundStyle(.secondary) }
+            if !machines.isEmpty { Text("\(machines.count)").foregroundStyle(.secondary) }
         }
     }
 }
 
-/// Every Mac that syncs: what it runs, when it last saved, and whether it's caught up.
+/// The other Macs that sync (this one is the row above): what each runs, when it last saved, and whether it's caught up.
 struct MacsPage: View {
     @ObservedObject var model: AppModel
 
     var body: some View {
-        let machines = (model.overview?.machines ?? []).sorted { ($0.isThisMac ? 0 : 1, $0.name) < ($1.isThisMac ? 0 : 1, $1.name) }
+        let machines = (model.overview?.machines ?? []).filter { !$0.isThisMac }.sorted { $0.name < $1.name }
         VStack(alignment: .leading, spacing: 22) {
             VStack(spacing: 0) {
                 ForEach(Array(machines.enumerated()), id: \.element.id) { index, mac in
@@ -300,7 +303,7 @@ struct MacsPage: View {
                         .overlay(alignment: .top) { if index > 0 { Divider().padding(.leading, 60) } }
                 }
                 if machines.isEmpty {
-                    Text("No Macs saved yet. Press Sync Now to save this one.").foregroundStyle(.secondary)
+                    Text("No other Macs yet. Add one below.").foregroundStyle(.secondary)
                         .frame(maxWidth: .infinity, alignment: .leading).padding(14)
                 }
             }
@@ -322,7 +325,7 @@ struct MacsPage: View {
 
     private func row(_ mac: MachineSummary) -> some View {
         HStack(spacing: 12) {
-            SettingsTile(symbol: mac.symbol, color: mac.isThisMac ? .blue : .gray, size: 34)
+            SettingsTile(symbol: mac.symbol, color: mac.color, size: 34)
             VStack(alignment: .leading, spacing: 2) {
                 HStack(spacing: 6) {
                     Text(mac.name).font(.body.weight(.medium)).lineLimit(1)
@@ -346,7 +349,8 @@ struct MacsPage: View {
 
     private func details(_ mac: MachineSummary) -> String {
         var parts = ["Saved " + mac.savedAt.formatted(.relative(presentation: .named))]
-        if !mac.osVersion.isEmpty { parts.append("macOS " + mac.osVersion.replacingOccurrences(of: "macOS ", with: "")) }
+        // Stored as "Version 27.3 (Build 26C5056a)": the number is what people know.
+        if let range = mac.osVersion.range(of: #"\d+(\.\d+)+"#, options: .regularExpression) { parts.append("macOS " + mac.osVersion[range]) }
         if !mac.appVersion.isEmpty { parts.append("MacSync " + mac.appVersion) }
         parts.append("\(mac.appCount) apps")
         return parts.joined(separator: " · ")

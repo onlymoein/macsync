@@ -247,13 +247,24 @@ struct MachineRow: View {
 }
 
 extension MachineSummary {
-    /// The Mac's shape, guessed from its name.
-    var symbol: String {
+    var symbol: String { Self.symbol(for: name) }
+    var color: Color { Self.color(for: id) }
+
+    /// The Mac's shape, from its name: a laptop for a MacBook, the box for a Mac Studio or mini.
+    static func symbol(for name: String) -> String {
         let name = name.lowercased()
-        if name.contains("book") || name.contains("air") { return "laptopcomputer" }
-        if name.contains("studio") { return "macstudio" }
-        if name.contains("pro") { return "macpro.gen3" }
+        if name.contains("book") || name.contains(" air") { return "laptopcomputer" }
+        if name.contains("studio") { return "macstudio.fill" }
+        if name.contains("mini") { return "macmini.fill" }
+        if name.contains("mac pro") { return "macpro.gen3.fill" }
         return "desktopcomputer"
+    }
+
+    /// Each Mac keeps one colour everywhere, like a person's colour in Family, so two Macs never look alike.
+    static func color(for id: String) -> Color {
+        let palette: [Color] = [.blue, .orange, .green, .purple, .pink, .teal, .indigo, .red]
+        let sum = id.unicodeScalars.reduce(0) { ($0 &* 31 &+ Int($1.value)) & 0xFFFF }
+        return palette[sum % palette.count]
     }
 }
 

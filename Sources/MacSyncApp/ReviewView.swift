@@ -127,7 +127,7 @@ enum ReviewPage: String, CaseIterable, Identifiable, Hashable {
         switch self {
         case .summary: return "What's waiting on this Mac, and one click to sync it all."
         case .preferences: return "How and when MacSync syncs and updates."
-        case .macs: return "The Macs that keep the same setup, and how each one is doing."
+        case .macs: return "Your other Macs that keep the same setup, and how each one is doing."
         case .dock: return "The same apps, in the same order, in every Mac's Dock."
         case .apps: return "Apps and tools your other Macs have, and ones you removed from all of them."
         case .creative: return "ArtCraft and Adobe apps, installed and kept current on every Mac."
@@ -209,11 +209,11 @@ struct ReviewView: View {
     private var sidebar: some View {
         List(selection: Binding<ReviewPage?>(get: { page }, set: { if let new = $0 { page = new } })) {
             if search.isEmpty || ReviewPage.preferences.matches(search) {
-                PreferencesRow().tag(ReviewPage.preferences)
+                PreferencesRow(thisMac: model.overview?.machines.first(where: \.isThisMac)).tag(ReviewPage.preferences)
             }
             // Like Family under the Apple Account: the other Macs, one row.
             if search.isEmpty || ReviewPage.macs.matches(search) {
-                MacsRow(machines: model.overview?.machines ?? []).tag(ReviewPage.macs)
+                MacsRow(machines: (model.overview?.machines ?? []).filter { !$0.isThisMac }).tag(ReviewPage.macs)
             }
             ForEach(Array(ReviewPage.groups.enumerated()), id: \.offset) { _, all in
                 let group = search.isEmpty ? all : all.filter { $0.matches(search) }
@@ -858,7 +858,8 @@ private struct ArtCraftPanel: View {
     @State private var confirmRemove: [CraftApp] = []
     @State private var confirmInstall: [CraftApp] = []
 
-    private var apps: [CraftApp] { model.craftApps }
+    /// Only what can go on a Mac now; the rest shows up once it has a Mac release.
+    private var apps: [CraftApp] { model.craftApps.filter { $0.availableOnMac || $0.isInstalled } }
     private var skipped: Set<String> { Set(model.overview?.skippedApps ?? []) }
     private var toInstall: [CraftApp] {
         apps.filter { $0.availableOnMac && !$0.isInstalled && !skipped.contains($0.skipToken) && !model.craftBusy.contains($0.id)
