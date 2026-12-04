@@ -24,7 +24,7 @@ struct DiskPanel: View {
             }
             if open {
                 if let report {
-                    DiskBar(report: report, chosen: chosenBytes)
+                    DiskBar(report: report, chosen: chosenBytes, measuring: model.measuringDiskUse)
                     if let result = report.lastResult, Date().timeIntervalSince(result.finishedAt) < 3600 {
                         Label(result.summary, systemImage: result.failures.isEmpty ? "checkmark.circle" : "exclamationmark.triangle")
                             .font(.caption).foregroundStyle(result.failures.isEmpty ? Color.secondary : Color.warning)
@@ -131,37 +131,97 @@ struct DiskPanel: View {
 private struct DiskBar: View {
     let report: CleanupReport
     let chosen: Int64
+    var measuring = false
 
     var body: some View {
         if let total = report.volumeTotal, let free = report.volumeFree, total > 0 {
             let used = max(0, total - free)
-            VStack(alignment: .leading, spacing: 4) {
+            // What fills the disk, by kind, scaled to what macOS says is used (APFS shares blocks,
+            // so the pieces are a little off its count; the bar never shows more than is used).
+            let pieces = scaled(report.use ?? [], to: used)
+            VStack(alignment: .leading, spacing: 6) {
                 GeometryReader { geo in
                     let width = geo.size.width
-                    let usedWidth = width * CGFloat(Double(used) / Double(total))
-                    let chosenWidth = min(usedWidth, width * CGFloat(Double(chosen) / Double(total)))
-                    ZStack(alignment: .leading) {
-                        Capsule().fill(Color.secondary.opacity(0.15))
-                        Capsule().fill(Color.accentColor.opacity(0.75)).frame(width: max(usedWidth, 4))
-                        Rectangle().fill(Color.green.opacity(0.85))
-                            .frame(width: chosenWidth)
-                            .offset(x: usedWidth - chosenWidth)
+                    HStack(spacing: 1) {
+                        if pieces.isEmpty {
+                            Rectangle().fill(Color.accentColor.opacity(0.75))
+                                .frame(width: max(4, width * CGFloat(Double(used) / Double(total))))
+                        } else {
+                            ForEach(pieces) { piece in
+                                Rectangle().fill(Self.color(piece.kind))
+                                    .frame(width: max(2, width * CGFloat(Double(piece.bytes) / Double(total)) - 1))
+                                    .help("\(piece.kind.title), \(DiskCleaner.format(piece.bytes)): \(piece.kind.detail)")
+                            }
+                        }
+                        Spacer(minLength: 0)
                     }
+                    .frame(width: width, alignment: .leading)
+                    .background(Color.secondary.opacity(0.15))
                     .clipShape(Capsule())
                 }
-                .frame(height: 10)
-                HStack(spacing: 12) {
-                    legend(.accentColor, "Used \(DiskCleaner.format(used))")
-                    if chosen > 0 { legend(.green, "Ticked \(DiskCleaner.format(chosen))") }
-                    legend(Color.secondary.opacity(0.4), "Free \(DiskCleaner.format(free))")
+                .frame(height: 12)
+                if measuring {
+                    HStack(spacing: 6) {
+                        ProgressView().controlSize(.mini)
+                        Text(pieces.isEmpty ? "Adding up what fills the disk…" : "Adding it up again…")
+                    }
+                    .font(.caption).foregroundStyle(.secondary)
                 }
-                .font(.caption).foregroundStyle(.secondary)
+                if pieces.isEmpty {
+                    HStack(spacing: 12) {
+                        legend(.accentColor, "Used", used)
+                        if chosen > 0 { legend(.green, "Ticked", chosen) }
+                        legend(Color.secondary.opacity(0.4), "Free", free)
+                    }
+                    .font(.caption).foregroundStyle(.secondary)
+                } else {
+                    LazyVGrid(columns: [GridItem(.adaptive(minimum: 150), spacing: 12, alignment: .leading)], alignment: .leading, spacing: 4) {
+                        // Biggest first, so what fills the disk most reads first.
+                        ForEach(pieces.sorted { $0.bytes > $1.bytes }) { piece in
+                            legend(Self.color(piece.kind), piece.kind.title, piece.bytes).help(piece.kind.detail)
+                        }
+                        legend(Color.secondary.opacity(0.3), "Free", free)
+                    }
+                    .font(.caption).foregroundStyle(.secondary)
+                }
             }
         }
     }
 
-    private func legend(_ color: Color, _ text: String) -> some View {
-        HStack(spacing: 4) { Circle().fill(color).frame(width: 7, height: 7); Text(text) }
+    /// The bar keeps a fixed order, so a colour stays in the same place from one scan to the next.
+    private func scaled(_ use: [DiskUse], to used: Int64) -> [DiskUse] {
+        let sum = use.reduce(Int64(0)) { $0 + $1.bytes }
+        guard sum > 0, used > 0 else { return [] }
+        let factor = sum > used ? Double(used) / Double(sum) : 1
+        return use.map { DiskUse(kind: $0.kind, bytes: Int64(Double($0.bytes) * factor)) }.filter { $0.bytes > 0 }
+    }
+
+    static func color(_ kind: DiskUse.Kind) -> Color {
+        switch kind {
+        case .apps: return .blue
+        case .documents: return .orange
+        case .code: return .green
+        case .photos: return .yellow
+        case .media: return .pink
+        case .iCloud: return .cyan
+        case .mail: return .indigo
+        case .appData: return .brown
+        case .developer: return .purple
+        case .caches: return .mint
+        case .temporary: return Color(red: 0.62, green: 0.12, blue: 0.16)
+        case .otherFiles: return Color(red: 0.85, green: 0.65, blue: 0.45)
+        case .macOS: return Color(white: 0.55)
+        case .systemData: return Color(white: 0.72)
+        }
+    }
+
+    private func legend(_ color: Color, _ title: String, _ bytes: Int64) -> some View {
+        HStack(spacing: 5) {
+            Circle().fill(color).frame(width: 8, height: 8)
+            Text(title).foregroundStyle(.primary)
+            Text(DiskCleaner.format(bytes)).monospacedDigit()
+        }
+        .lineLimit(1)
     }
 }
 

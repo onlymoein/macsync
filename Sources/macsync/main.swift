@@ -22,6 +22,7 @@ macsync \(MacSyncEnvironment.appVersion): keep your Macs set up the same way.
       --safe                 Move everything that's safe to remove to the Trash
       --trash id,id          Move these to the Trash (ids from `macsync clean`)
       --empty-trash          Empty the Trash, for good
+      --sizes                Also add up what fills the disk, by kind (a minute or two)
       --older-than all|month|year   Mail and Messages attachments: how old they must be (default month)
   macsync files              List the config files, AI setup and app data this Mac shares, and what it keeps back
   macsync restore-points     List saved restore points
@@ -69,7 +70,7 @@ let flags = Set(arguments.dropFirst().filter { $0.hasPrefix("--") })
 let json = flags.contains("--json")
 let yes = flags.contains("--yes")
 
-let known: Set<String> = ["--json", "--yes", "--no-dock", "--no-settings", "--install", "--all-apps", "--safe", "--trash", "--empty-trash", "--older-than"]
+let known: Set<String> = ["--json", "--yes", "--no-dock", "--no-settings", "--install", "--all-apps", "--safe", "--trash", "--empty-trash", "--older-than", "--sizes"]
 if let unknown = flags.first(where: { !known.contains($0) }) { fail("Unknown option \(unknown).\n\n\(usage)", code: 2) }
 
 do {
@@ -183,7 +184,11 @@ do {
         }
         let wantsTrash = flags.contains("--safe") || flags.contains("--trash")
         // Progress goes to stderr, so the list itself can be piped.
-        let report = cleaner.scan { message in if !json { FileHandle.standardError.write(Data((message + "\n").utf8)) } }
+        var report = cleaner.scan { message in if !json { FileHandle.standardError.write(Data((message + "\n").utf8)) } }
+        if flags.contains("--sizes") {
+            if !json { FileHandle.standardError.write(Data("Adding up what fills the disk…\n".utf8)) }
+            report.use = cleaner.measureDiskUse() ?? report.use
+        }
         guard wantsTrash else {
             if json { try printJSON(report) } else { printCleanup(report) }
             exit(0)
@@ -263,6 +268,12 @@ func printCleanup(_ report: CleanupReport) {
         print("\(DiskCleaner.format(free)) free of \(DiskCleaner.format(total)). \(report.summary).")
     } else {
         print(report.summary + ".")
+    }
+    if let use = report.use, !use.isEmpty {
+        print("\nWhat fills the disk")
+        for piece in use.sorted(by: { $0.bytes > $1.bytes }) {
+            print("  \(DiskCleaner.format(piece.bytes).padding(toLength: 10, withPad: " ", startingAt: 0)) \(piece.kind.title)")
+        }
     }
     for kind in CleanupKind.allCases {
         let items = report.items(kind)

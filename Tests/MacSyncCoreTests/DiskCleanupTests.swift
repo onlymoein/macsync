@@ -30,6 +30,7 @@ final class DiskCleanupTests: XCTestCase {
         cleaner.appExists = { _ in false }
         cleaner.isRunning = { running.contains($0) }
         cleaner.hasFullDiskAccess = { false }
+        cleaner.measureUse = { _ in nil }
         let trash = trashFolder
         cleaner.trash = { url in
             try FileManager.default.moveItem(at: url, to: trash.appendingPathComponent(UUID().uuidString + "-" + url.lastPathComponent))
@@ -183,6 +184,46 @@ final class DiskCleanupTests: XCTestCase {
         XCTAssertEqual(seen.first, 0)
         XCTAssertEqual(seen.last, 1, "what waits counts as handled, so the bar ends full")
         XCTAssertEqual(seen, seen.sorted(), "the bar only moves forward")
+    }
+
+    func testWhatFillsTheDiskAddsUpToTheDataVolume() {
+        let gb: Int64 = 1_000_000_000
+        // Folders more than the Data volume holds (APFS clones counted twice): capped, nothing goes negative.
+        let uses = DiskCleaner.assemble(measured: [.apps: 50 * gb, .documents: 400 * gb, .caches: 100 * gb],
+                                        macOS: 27 * gb, data: 500 * gb, swap: 10 * gb)
+        XCTAssertEqual(uses.map(\.kind), [.apps, .documents, .caches, .macOS, .systemData])
+        XCTAssertEqual(uses.first { $0.kind == .caches }?.bytes, 50 * gb)
+        XCTAssertEqual(uses.first { $0.kind == .systemData }?.bytes, 10 * gb, "only swap is left")
+        // What the folders don't cover is System Data.
+        let rest = DiskCleaner.assemble(measured: [.apps: 50 * gb], macOS: 27 * gb, data: 500 * gb, swap: 10 * gb)
+        XCTAssertEqual(rest.last, DiskUse(kind: .systemData, bytes: 460 * gb))
+    }
+
+    func testWhatFillsTheDiskIsKeptWithTheScanAndCarriedToTheNext() throws {
+        var cleaner = cleaner()
+        _ = cleaner.scan()
+        XCTAssertNil(cleaner.lastReport()?.use)
+        let counted = [DiskUse(kind: .apps, bytes: 5), DiskUse(kind: .systemData, bytes: 7)]
+        cleaner.measureUse = { _ in counted }
+        XCTAssertEqual(cleaner.measureDiskUse(), counted)
+        XCTAssertEqual(cleaner.lastReport()?.use, counted)
+        // A new scan doesn't wait to count again: it shows the last count meanwhile.
+        XCTAssertEqual(cleaner.scan().use, counted)
+    }
+
+    func testReadsDuAndTheStartupVolumes() throws {
+        XCTAssertEqual(DiskCleaner.parseDu("100\t/a\n  20\t/b\nnot a line\n"), 120 * 1024)
+        let plist: [String: Any] = ["Containers": [
+            ["Volumes": [["Roles": ["Preboot"], "CapacityInUse": 6]]],
+            ["Volumes": [["Roles": ["System"], "CapacityInUse": 13], ["Roles": ["Preboot"], "CapacityInUse": 11],
+                         ["Roles": ["Recovery"], "CapacityInUse": 2], ["Roles": ["Data"], "CapacityInUse": 700],
+                         ["Roles": ["VM"], "CapacityInUse": 9], ["Roles": [String](), "CapacityInUse": 99]]],
+        ]]
+        let data = try PropertyListSerialization.data(fromPropertyList: plist, format: .xml, options: 0)
+        let volumes = try XCTUnwrap(DiskCleaner.parseVolumes(data))
+        XCTAssertEqual(volumes.macOS, 26)
+        XCTAssertEqual(volumes.data, 700)
+        XCTAssertEqual(volumes.swap, 9)
     }
 
     func testNeverMovesProtectedFoldersOrAnythingOutsideHome() {

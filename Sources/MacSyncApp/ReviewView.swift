@@ -2079,6 +2079,11 @@ extension ReviewView {
             ]
             model.cleanupReport = CleanupReport(scannedAt: Date().addingTimeInterval(-240), items: items, volumeTotal: 994_000_000_000,
                                                 volumeFree: 61_000_000_000, fullDiskAccess: true)
+            let gb = 1_000_000_000.0
+            model.cleanupReport?.use = [(DiskUse.Kind.apps, 48.2), (.documents, 86.4), (.code, 142.7), (.photos, 211.5),
+                                        (.media, 64.1), (.iCloud, 18.9), (.mail, 41.3), (.appData, 52.6), (.developer, 96.8),
+                                        (.caches, 9.4), (.temporary, 6.2), (.otherFiles, 21.7), (.macOS, 38.5), (.systemData, 95.7)]
+                .map { DiskUse(kind: $0.0, bytes: Int64($0.1 * gb)) }
             model.diskSelection = Set(model.cleanupReport!.safeItems.map(\.id))
             model.scanningDisk = false
             model.diskProgress = nil

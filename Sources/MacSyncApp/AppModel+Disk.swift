@@ -31,6 +31,11 @@ extension AppModel {
             scanningDisk = false
             diskProgress = nil
             show(report, resetSelection: true)
+            // Then add up what fills the disk, for the bar: a minute or two, so after the list is up.
+            measuringDiskUse = true
+            _ = await Blocking { cleaner.measureDiskUse() }.value
+            measuringDiskUse = false
+            if let fresh = cleaner.lastReport() { cleanupReport?.use = fresh.use }
         }
     }
 

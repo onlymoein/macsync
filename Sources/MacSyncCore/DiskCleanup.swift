@@ -180,6 +180,8 @@ public struct CleanupReport: Codable, Equatable {
     public var lastResult: CleanupResult?
     /// The look for big files and duplicates ran out of time, so some folders weren't seen.
     public var filesStoppedEarly: Bool?
+    /// What fills the disk, by kind, for the bar. Nil from scans before 2.0.9, or when it couldn't be read.
+    public var use: [DiskUse]?
 
     public init(scannedAt: Date, items: [CleanupItem], volumeTotal: Int64? = nil, volumeFree: Int64? = nil,
                 purgeable: Int64? = nil, fullDiskAccess: Bool, lastResult: CleanupResult? = nil) {
@@ -233,6 +235,8 @@ public struct DiskCleaner {
     var appExists: (String) -> Bool = { NSWorkspace.shared.urlForApplication(withBundleIdentifier: $0) != nil }
     var isRunning: (String) -> Bool = { !NSRunningApplication.runningApplications(withBundleIdentifier: $0).isEmpty }
     var hasFullDiskAccess: () -> Bool = DiskCleaner.checkFullDiskAccess
+    /// What fills the disk, by kind. Tests pass their own.
+    var measureUse: (String) -> [DiskUse]? = DiskCleaner.measureUse(home:)
     /// Messages in iCloud is on: what Messages synced is in iCloud, not only here.
     var messagesInICloud: () -> Bool = {
         UserDefaults(suiteName: "com.apple.madrid")?.bool(forKey: "CloudKitSyncingEnabled") == true
@@ -320,6 +324,9 @@ public struct DiskCleaner {
                                    volumeTotal: volume?.volumeTotalCapacity.map(Int64.init), volumeFree: free,
                                    purgeable: important.flatMap { imp in free.map { max(0, imp - $0) } }, fullDiskAccess: fullAccess)
         report.filesStoppedEarly = stoppedEarly ? true : nil
+        // What fills the disk takes a minute or two to add up, so it's measured on its own
+        // (measureDiskUse); until then the bar shows what the last count found.
+        report.use = lastReport()?.use
         if let purgeable = report.purgeable, purgeable > 0 {
             report.items.append(CleanupItem(kind: .systemData, name: "Purgeable space",
                                             detail: "iCloud copies, caches and snapshots macOS removes by itself when it needs the room.",
@@ -327,6 +334,18 @@ public struct DiskCleaner {
         }
         withReportLock { save(report) }
         return report
+    }
+
+    /// Adds up what fills the disk, by kind, and keeps it with the last scan. Slow: run it after scan().
+    @discardableResult
+    public func measureDiskUse() -> [DiskUse]? {
+        guard let use = measureUse(env.homeDirectory) else { return nil }
+        withReportLock {
+            guard var report = lastReport() else { return }
+            report.use = use
+            save(report)
+        }
+        return use
     }
 
     static func sorted(_ items: [CleanupItem]) -> [CleanupItem] {
