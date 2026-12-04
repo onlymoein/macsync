@@ -57,7 +57,11 @@ struct DiskPanel: View {
                     ForEach(CleanupKind.allCases) { kind in
                         // The Trash has its own line above.
                         let items = report.items(kind).filter { $0.id != "trash" }
-                        if !items.isEmpty { DiskKindGroup(kind: kind, items: items, model: model, confirmEmpty: $confirmEmpty) }
+                        if !items.isEmpty {
+                            DiskKindGroup(kind: kind, items: items, model: model, confirmEmpty: $confirmEmpty)
+                                .padding(.horizontal, 12).padding(.vertical, 8)
+                                .insetGroup()
+                        }
                     }
                 } else if model.scanningDisk {
                     HStack(spacing: 8) { ProgressView().controlSize(.small); Text(model.diskProgress ?? "Looking…").font(.callout) }
@@ -194,7 +198,7 @@ private struct DiskKindGroup: View {
                 if !onlyShown.isEmpty {
                     Text("Shown so you know what takes space. MacSync doesn't remove these; a button opens the place that can.")
                         .font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
-                        .padding(.leading, 28).padding(.top, canMove.isEmpty ? 0 : 6)
+                        .padding(.leading, 28).padding(.top, 12).padding(.bottom, 2)
                     ForEach(onlyShown) { DiskItemRow(item: $0, model: model, confirmEmpty: $confirmEmpty) }
                 }
                 if items.count > shown.count {
@@ -266,7 +270,8 @@ private struct DiskItemRow: View {
                 }
             }
         }
-        .padding(.leading, 28).padding(.vertical, 3)
+        .padding(.leading, 28).padding(.vertical, 7)
+        .overlay(alignment: .top) { Divider().padding(.leading, 28) }
     }
 }
 

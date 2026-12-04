@@ -4,6 +4,12 @@ import SwiftUI
 // MARK: - Colors
 
 extension Color {
+    /// A section box: white in light mode, a step lighter than the window in dark mode.
+    static let panel = Color(nsColor: NSColor(name: "MacSyncPanel") { appearance in
+        appearance.bestMatch(from: [.darkAqua, .aqua]) == .darkAqua
+            ? NSColor(white: 1, alpha: 0.055)
+            : NSColor.white
+    })
     /// Orange that stays readable on glass: deep amber in light mode, soft amber in dark mode.
     static let warning = Color(nsColor: NSColor(name: "MacSyncWarning") { appearance in
         appearance.bestMatch(from: [.darkAqua, .aqua]) == .darkAqua
@@ -15,9 +21,16 @@ extension Color {
 // MARK: - Glass
 
 extension View {
-    /// A content panel: a quiet grey box. Glass belongs to floating bars, not content.
+    /// A section's box, as in System Settings: white on the grey window (a lighter grey in dark mode),
+    /// with a hairline edge. Glass belongs to floating bars, not content.
     func glassPanel(cornerRadius: CGFloat = 12) -> some View {
-        self.background(Color.primary.opacity(0.045), in: RoundedRectangle(cornerRadius: cornerRadius, style: .continuous))
+        self.background(Color.panel, in: RoundedRectangle(cornerRadius: cornerRadius, style: .continuous))
+            .overlay(RoundedRectangle(cornerRadius: cornerRadius, style: .continuous).strokeBorder(Color(nsColor: .separatorColor).opacity(0.6), lineWidth: 0.5))
+    }
+
+    /// A group inside a section's box: a faint grey inset, so groups read as separate.
+    func insetGroup(cornerRadius: CGFloat = 10) -> some View {
+        self.background(Color.primary.opacity(0.035), in: RoundedRectangle(cornerRadius: cornerRadius, style: .continuous))
     }
 
     /// Liquid Glass for what floats over the content (the Apply bar), frosted material before macOS 26.
@@ -62,7 +75,7 @@ struct ReviewView: View {
             Backdrop()
             ScrollViewReader { scroller in
             ScrollView {
-                VStack(alignment: .leading, spacing: 16) {
+                VStack(alignment: .leading, spacing: 20) {
                     header
                     if let report = model.lastReport { ResultPanel(report: report, model: model) }
                     if let message = model.undoMessage {

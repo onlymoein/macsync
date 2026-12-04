@@ -45,7 +45,7 @@ snap = {
     "dock": {"changedAt": iso(now + datetime.timedelta(minutes=1)), "apps": studio, "tileSize": 48, "orientation": "bottom",
              "others": [{"kind": "folder", "label": "Downloads", "path": "~/Downloads",
                          "folder": {"arrangement": 2, "displayAs": 0, "showAs": 1, "preferredItemSize": -1}}]},
-    "inventory": {"brewAvailable": True, "casks": ["ghostty", "raycast", "rectangle"], "formulae": ["bat", "jq", "ripgrep"],
+    "inventory": {"brewAvailable": True, "casks": ["iina", "maccy", "rectangle"], "formulae": ["bat", "jq", "ripgrep"],
                   "appStore": [{"id": "424389933", "name": "Final Cut Pro"}, {"id": "1289583905", "name": "Pixelmator Pro"}]},
     "removals": [{"token": "cask:rectangle", "name": "Rectangle", "bundleID": "com.knollsoft.Rectangle",
                   "at": iso(now - datetime.timedelta(hours=2)), "active": True, "fromMachine": "Mac Studio"}],

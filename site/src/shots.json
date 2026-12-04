@@ -1,11 +1,11 @@
 {
  "menu-applied": {
   "width": 680,
-  "height": 996
+  "height": 1000
  },
  "menu": {
   "width": 680,
-  "height": 914
+  "height": 918
  },
  "section-adobe": {
   "width": 1360,
@@ -25,7 +25,7 @@
  },
  "section-apps": {
   "width": 1360,
-  "height": 88
+  "height": 478
  },
  "section-artcraft": {
   "width": 1360,
@@ -41,7 +41,7 @@
  },
  "section-disk": {
   "width": 1360,
-  "height": 2692
+  "height": 3186
  },
  "section-dock": {
   "width": 1360,

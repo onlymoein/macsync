@@ -1,5 +1,13 @@
 # Changelog
 
+## 1.1.7
+
+Sections you can tell apart, the way System Settings groups things.
+
+- **Each section is its own box:** white on the grey window (a lighter grey in dark mode), with a thin edge and more room between boxes.
+- **Free Up Space groups are separate:** App caches, Developer files and the rest each sit in their own inset box, with a thin line between items.
+- **The menu has lines between Your Macs, Updates and Storage.**
+
 ## 1.1.6
 
 A calmer, simpler look, and clearer words in Free Up Space.

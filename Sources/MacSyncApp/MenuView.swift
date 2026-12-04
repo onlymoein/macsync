@@ -22,10 +22,12 @@ struct MenuView: View {
                     ForEach(machines) { MachineRow(machine: $0) }
                 }
             }
+            Divider().padding(.horizontal, 14)
             MenuSection(title: "Updates") {
                 HomebrewRow(model: model)
                 MacSyncUpdateRow(model: model)
             }
+            Divider().padding(.horizontal, 14)
             MenuSection(title: "Storage") {
                 DiskMenuRow(model: model)
             }
