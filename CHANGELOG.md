@@ -1,5 +1,10 @@
 # Changelog
 
+## 2.0.6
+
+- **Totals only count what MacSync can free:** a group in Free Up Space added in things you have to free elsewhere, so its total was bigger than what Free Up could move. Each group's total now counts only what can go to the Trash, and its line says how many are shown only to be freed elsewhere ("3 to move · 2 elsewhere").
+- **A group's total matches its rows:** totals now count each item's age choice, and an item picked to "A month or older" shows how much of it goes, such as "7.6 GB of 17.3 GB".
+
 ## 2.0.5
 
 - **Free Up Space counts what you'll really free:** the headline, the menu and the Summary tile counted every Mail and Messages attachment, even with "A month or older" picked. They now count only what each item's age choice frees.
