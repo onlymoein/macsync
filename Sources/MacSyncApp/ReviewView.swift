@@ -359,6 +359,7 @@ struct ReviewView: View {
             AppsPanel(kind: .tools, model: model)
             ThisMacPanel(kind: .apps, model: model)
             ThisMacPanel(kind: .tools, model: model)
+            RemovedEverywherePanel(model: model)
             PackagesPanel(model: model)
         case .creative:
             ArtCraftPanel(model: model)
@@ -1322,19 +1323,6 @@ private struct ThisMacPanel: View {
                         .font(.caption).foregroundStyle(.secondary)
                     TextField("Search", text: $search).textFieldStyle(.roundedBorder)
                     VStack(spacing: 2) { ForEach(shown) { row($0) } }
-                    if kind == .apps, let removed = model.overview?.removed, !removed.isEmpty {
-                        Divider().padding(.vertical, 4)
-                        Text("Removed from all Macs").font(.callout.weight(.medium))
-                        ForEach(removed, id: \.token) { removal in
-                            HStack {
-                                Text(removal.name).foregroundStyle(.secondary)
-                                Text("by \(removal.fromMachine)").font(.caption).foregroundStyle(.tertiary)
-                                Spacer()
-                                Button("Bring Back") { model.cancelRemoval(removal.token) }.glassButton().controlSize(.small)
-                            }
-                            .padding(.horizontal, 8)
-                        }
-                    }
                 }
             }
             .padding(16)
@@ -1377,6 +1365,39 @@ private struct ThisMacPanel: View {
         }
         .padding(.horizontal, 8).padding(.vertical, 4)
         .opacity(isShared ? 1 : 0.6)
+    }
+}
+
+/// Apps removed from all Macs: their own box, folded until you want one back.
+private struct RemovedEverywherePanel: View {
+    @ObservedObject var model: AppModel
+    @AppStorage("review.removedEverywhere.open") private var open = false
+
+    var body: some View {
+        if let removed = model.overview?.removed, !removed.isEmpty {
+            VStack(alignment: .leading, spacing: 12) {
+                PanelHeader(symbol: "arrow.uturn.backward.circle", title: "Removed from all Macs",
+                            subtitle: "\(removed.count) app\(removed.count == 1 ? "" : "s") · Bring one back to offer it on every Mac again",
+                            isExpanded: $open) { EmptyView() }
+                if open {
+                    VStack(spacing: 2) {
+                        ForEach(removed, id: \.token) { removal in
+                            HStack(spacing: 12) {
+                                VStack(alignment: .leading, spacing: 1) {
+                                    Text(removal.name).font(.body.weight(.medium)).lineLimit(1)
+                                    Text("Removed on \(removal.fromMachine)").font(.caption).foregroundStyle(.secondary)
+                                }
+                                Spacer(minLength: 8)
+                                Button("Bring Back") { model.cancelRemoval(removal.token) }.glassButton().controlSize(.small)
+                            }
+                            .padding(.horizontal, 8).padding(.vertical, 4)
+                        }
+                    }
+                }
+            }
+            .padding(16)
+            .glassPanel()
+        }
     }
 }
 
