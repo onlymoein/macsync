@@ -1,5 +1,9 @@
 # Changelog
 
+## 2.0.7
+
+- **Free Up Space says what it's waiting for:** when something you ticked belongs to an app that's open (Raycast's cache, say), Apply sets it to wait until that app quits. The panel now says so under the space bar, naming the app and the size, with a Quit and Move button, and the group reads "Waits for Raycast to quit". Before, it only said "1 waiting until you quit its app".
+
 ## 2.0.6
 
 - **Totals only count what MacSync can free:** a group in Free Up Space added in things you have to free elsewhere, so its total was bigger than what Free Up could move. Each group's total now counts only what can go to the Trash, and its line says how many are shown only to be freed elsewhere ("3 to move · 2 elsewhere").
