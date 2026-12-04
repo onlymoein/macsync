@@ -1,5 +1,10 @@
 # Changelog
 
+## 2.0.4
+
+- **Quit Mail and Move tells you what it's doing:** the row says "Quitting Mail…" while it works. If Mail or Messages is still open after 10 seconds (asking about a draft, say), it's brought forward so you can answer, and the window says so; what's waiting moves to the Trash the moment it quits.
+- **A coffee button in the menu:** next to Share in the bottom row.
+
 ## 2.0.3
 
 - **Quit Mail and Move:** Mail and Messages attachments you ticked while Mail or Messages was open now have a link next to them that quits the app, moves them to the Trash and opens the app again. If the app doesn't quit (a draft to save, say), nothing moves and it stays open.
