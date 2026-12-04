@@ -92,6 +92,8 @@ struct FilesPanel: View {
     let area: FileArea
     @ObservedObject var model: AppModel
     @AppStorage private var open: Bool
+    /// The list of files kept back for a secret: folded until opened, since it rarely changes.
+    @AppStorage private var keptOpen: Bool
     @State private var expanded: Set<String> = []
     @State private var remove: RemoveTarget?
 
@@ -99,6 +101,7 @@ struct FilesPanel: View {
         self.area = area
         self.model = model
         _open = AppStorage(wrappedValue: false, "review.files.\(area.rawValue).open")
+        _keptOpen = AppStorage(wrappedValue: false, "review.files.\(area.rawValue).kept.open")
     }
 
     private var title: String { ["config": "Config files", "ai": "AI setup", "appData": "App data", "dev": "Developer setup"][area.rawValue] ?? "" }
@@ -227,12 +230,20 @@ struct FilesPanel: View {
 
     private var keptList: some View {
         VStack(alignment: .leading, spacing: 8) {
-            HStack(spacing: 8) {
-                SettingsTile(symbol: "key.fill", color: .orange, size: 20)
-                Text("Kept on this Mac").font(.headline)
-                Text("\(kept.count) with a key, token or password").font(.callout).foregroundStyle(.secondary)
+            Button { withAnimation(.easeInOut(duration: 0.2)) { keptOpen.toggle() } } label: {
+                HStack(spacing: 8) {
+                    Image(systemName: "chevron.right").font(.caption.weight(.bold)).foregroundStyle(.secondary)
+                        .rotationEffect(.degrees(keptOpen ? 90 : 0)).frame(width: 12)
+                    SettingsTile(symbol: "key.fill", color: .orange, size: 20)
+                    Text("Kept on this Mac").font(.headline)
+                    Text("\(kept.count) with a key, token or password").font(.callout).foregroundStyle(.secondary)
+                    Spacer(minLength: 0)
+                }
+                .contentShape(Rectangle())
             }
-            .padding(.leading, 2)
+            .buttonStyle(.plain)
+            .accessibilityLabel(keptOpen ? "Hide files kept on this Mac" : "Show files kept on this Mac")
+            if keptOpen {
             RowsBox(kept, id: \.id) { file in
                 Group {
                     let full = NSString(string: file.path).expandingTildeInPath
@@ -253,6 +264,7 @@ struct FilesPanel: View {
             }
             Text("To share one, move the secret into a file MacSync never copies (like ~/.zshrc.local or ~/.secrets) and load it from there.")
                 .font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true).padding(.horizontal, 4)
+            }
         }
         .padding(.top, 4)
     }
