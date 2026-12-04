@@ -30,7 +30,7 @@
 - **Developer setup**: Xcode and Android Studio set up the way you like them, on every Mac. Xcode themes, key bindings, snippets. Simulators each Mac has. Android SDK platforms and images. Signing files never leave the Mac.
 - **Share my setup**: Give a friend your whole setup in one file, with only the parts you choose. Pick sections with switches. Send with AirDrop, Messages or Mail. They pick what to take. Secrets left out.
 - **Remove everywhere**: Remove an app from all your Macs at once, or from just this one. Homebrew uninstalls its apps. Everything else goes to the Trash. Each Mac asks before removing. Bring Back if you change your mind.
-- **Free up space**: See what fills your disk, in plain words, and move what you don't need to the Trash. Caches and developer files, ticked for you. Leftovers of apps you deleted. Big old files, installers and exact duplicates. What's inside System Data, explained.
+- **Free up space**: See what fills your disk, in plain words, and move what you don't need to the Trash. Caches and developer files, ticked for you. Mail and Messages attachments your server or iCloud keeps. Big old files, installers and exact duplicates. Empty Trash, right there.
 - **Safe by design**: Nothing changes until you press Apply, and every Apply can be undone. Preview everything first. A restore point before each Apply. Go back to any of the last 20. Updates itself while you work.
 - **Ready to work**: The same apps open at login, extensions are in place, and a list helps you sign in. Login items. VS Code and Cursor extensions. Steam games, through Steam. A sign-in list, password manager first.
 
@@ -114,7 +114,11 @@ Yes. Craft apps install into the launcher's folder and are recorded in its list,
 
 ### How do I free up space on my Mac?
 
-Open MacSync's menu and click Free Up. It lists app caches, developer files like Xcode's build folder, data left by apps you deleted, big files you haven't used, exact duplicates, and what's inside System Data, each with what it is. Caches and developer files are ticked for you because they make themselves again; your own files never are. Everything you pick goes to the Trash, so you can put it back.
+Open MacSync's menu and click Free Up. It lists app caches, developer files like Xcode's build folder, data left by apps you deleted, big files you haven't used, exact duplicates, and what's inside System Data, each with what it is. Caches and developer files are ticked for you because they make themselves again; your own files never are. It also finds Mail and Messages attachments your mail server or iCloud already keeps, with a choice of all, a month or older, or a year or older. Everything you pick goes to the Trash, so you can put it back, and Empty Trash gets the space back.
+
+### Can it remove Mail and Messages attachments safely?
+
+Only the ones kept somewhere else, and only the attachments: your messages and conversations stay. For Mail, that's attachments in the mailboxes Mail itself lists as on your IMAP or Exchange server, which keeps every one; Mail downloads one again when you open its message. Mailboxes kept only on your Mac, POP accounts, drafts in any language and the outbox are never touched. For Messages, only with Messages in iCloud on, and only old copies no attachment in Messages points to. Right before moving, MacSync asks Mail and Messages again, so anything that changed since the scan stays. Each waits until you quit Mail or Messages, and you pick how old: all, a month or older, or a year or older. An attachment whose date isn't known only goes with All.
 
 ### Does Free Up Space delete anything?
 
@@ -141,8 +145,8 @@ Install MacSync, a free menu bar app, and click Free Up in its menu. It lists ap
 1. Install MacSync and open its menu in the menu bar.
 2. Under Storage, click Free Up. MacSync looks at the disk; it changes nothing.
 3. Open each group to see what's in it. Caches and developer files are ticked for you.
-4. Tick anything else you want gone, then press Move to Trash.
-5. Empty the Trash in Finder to get the space back.
+4. Tick anything else you want gone, then press Apply or Move to Trash.
+5. Press Empty Trash to get the space back.
 
 ### What's safe to remove
 
@@ -152,9 +156,13 @@ App caches, logs and developer files such as Xcode's DerivedData, device symbols
 
 Data left by apps you deleted, big files you haven't opened in a while, installers in Downloads and duplicates are yours, so they're marked Look first and never ticked for you. Of each set of duplicates, one copy always stays, preferably the one outside Downloads.
 
+### Mail and Messages attachments
+
+Mail keeps a copy of every attachment it downloads, and Messages keeps photos and videos from your conversations. MacSync lists only the ones kept somewhere else: attachments from IMAP and Exchange accounts, which your mail server keeps, and, with Messages in iCloud on, old copies Messages no longer uses. Pick all, a month or older, or a year or older. Only attachments go; your messages stay. Quit Mail or Messages first, or they wait until you do. To stop Mail downloading them all again, set Download Attachments to Recent in Mail, Settings, Accounts.
+
 ### What System Data is
 
-macOS lumps iPhone and iPad backups, Messages attachments, Time Machine's local snapshots, the Trash and purgeable space into System Data. MacSync shows each with its size, and says where to remove the ones only their own app can remove.
+macOS lumps iPhone and iPad backups, Messages attachments, Time Machine's local snapshots, the Trash, downloaded moving wallpapers and purgeable space into System Data. MacSync shows each with its size, and a button for the ones only their own app can remove, like Docker or Messages.
 
 ### Full Disk Access
 
@@ -162,7 +170,7 @@ Optional. With it, MacSync also sees iPhone backups, Mail and Messages attachmen
 
 ### From Terminal
 
-macsync clean lists everything with an id. macsync clean --safe moves what's safe to the Trash, and macsync clean --trash id,id moves the ones you name.
+macsync clean lists everything with an id. macsync clean --safe moves what's safe to the Trash, macsync clean --trash id,id moves the ones you name, --older-than month or year picks how old Mail and Messages attachments must be, and macsync clean --empty-trash empties the Trash.
 
 ## How to sync the Dock between Macs
 

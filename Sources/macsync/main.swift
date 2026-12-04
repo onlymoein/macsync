@@ -171,8 +171,10 @@ do {
         if flags.contains("--empty-trash") {
             let bytes = cleaner.measure(cleaner.trashFolder).bytes
             guard bytes > 0 else { print("The Trash is empty."); exit(0) }
+            // Only what was there when you said yes.
+            let seen = cleaner.trashEntries()
             confirm("Empty the Trash (\(DiskCleaner.format(bytes)))? Everything in it is deleted for good.", assumeYes: yes)
-            let result = cleaner.emptyTrash()
+            let result = cleaner.emptyTrash(only: seen)
             if json { try printJSON(["freed": result.freed]) } else {
                 print("Emptied the Trash: \(DiskCleaner.format(result.freed)) back.")
                 for failure in result.failures { print("Didn't delete: \(failure)") }

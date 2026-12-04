@@ -270,6 +270,26 @@ public struct DiskCleaner {
         try? JSONEncoder.iso.encode(report).write(to: stateURL, options: .atomic)
     }
 
+    /// One change to the saved report at a time, across threads and the app and the command line:
+    /// read, changed and written while holding a lock, so no change is lost to another.
+    func withReportLock<T>(_ body: () -> T) -> T {
+        try? fm.createDirectory(at: env.dataDirectory, withIntermediateDirectories: true)
+        let fd = open(stateURL.path + ".lock", O_CREAT | O_RDWR, 0o644)
+        if fd >= 0 { flock(fd, LOCK_EX) }
+        defer { if fd >= 0 { flock(fd, LOCK_UN); close(fd) } }
+        return body()
+    }
+
+    @discardableResult
+    func updateReport(_ change: (inout CleanupReport) -> Void) -> CleanupReport? {
+        withReportLock {
+            guard var report = lastReport() else { return nil }
+            change(&report)
+            save(report)
+            return report
+        }
+    }
+
     // MARK: Scan
 
     /// Looks everywhere, saves what it found and returns it. Changes nothing.
@@ -305,7 +325,7 @@ public struct DiskCleaner {
                                             detail: "iCloud copies, caches and snapshots macOS removes by itself when it needs the room.",
                                             paths: [], bytes: purgeable, safety: .info))
         }
-        save(report)
+        withReportLock { save(report) }
         return report
     }
 
@@ -756,52 +776,80 @@ public struct DiskCleaner {
 
     // MARK: Messages and Mail
 
-    /// Messages attachments that are in iCloud and that Messages itself no longer keeps here.
+    /// What Messages in iCloud keeps and Messages here no longer uses: attachment folders by name
+    /// (upper-cased), with the newest date each was sent where chat.db knows it. Nil when Messages in
+    /// iCloud is off or chat.db can't be read, so nothing of Messages goes.
     ///
-    /// With Messages in iCloud, an attachment Messages has synced (`ck_sync_state` 1) and marked as
-    /// not downloaded (`transfer_state` 0) is fetched from iCloud when it's opened. Messages often
-    /// leaves an older copy of it behind, in a folder named for the attachment's original ID. Only
-    /// those copies go: Messages doesn't use them, and iCloud has the attachment. Anything Messages
-    /// points to, anything not synced, and everything when Messages in iCloud is off stays.
+    /// An attachment Messages synced (`ck_sync_state` 1) and marked as not downloaded
+    /// (`transfer_state` 0) is fetched from iCloud when it's opened, yet Messages often leaves what was
+    /// in its folder behind. A folder counts as in use, and stays, when any other attachment row names
+    /// it (by its ID, its original ID or its file), or when the file a row points to is there.
+    func messagesCloudOnly() -> (folders: Set<String>, sent: [String: Date])? {
+        guard messagesInICloud() else { return nil }
+        guard let rows = Self.queryRows(library.appendingPathComponent("Messages/chat.db").path, """
+            SELECT a.guid, a.original_guid, a.filename, a.ck_sync_state, a.transfer_state, MAX(m.date) FROM attachment a
+            LEFT JOIN message_attachment_join j ON j.attachment_id = a.ROWID LEFT JOIN message m ON m.ROWID = j.message_id
+            GROUP BY a.ROWID
+            """) else { return nil }
+        var cloudOnly = Set<String>()
+        var inUse = Set<String>()
+        var sent: [String: Date] = [:]
+        for row in rows {
+            let folder = Self.attachmentFolder(row[2])
+            guard row[3] == "1", row[4] == "0" else {
+                for id in [row[0], row[1], folder] { if let id { inUse.insert(id.uppercased()) } }
+                continue
+            }
+            // Messages's own copy is there after all: it's in use.
+            if let folder, let file = row[2], fm.fileExists(atPath: expandingHome(file)) { inUse.insert(folder) }
+            guard let guid = row[1]?.uppercased() else { continue }
+            cloudOnly.insert(guid)
+            if let raw = row[5].flatMap(Double.init), raw > 0 {
+                // Seconds since 2001, or nanoseconds in newer databases.
+                let date = Date(timeIntervalSinceReferenceDate: raw > 1e11 ? raw / 1e9 : raw)
+                if date > (sent[guid] ?? .distantPast) { sent[guid] = date }
+            }
+        }
+        return (cloudOnly.subtracting(inUse), sent)
+    }
+
+    /// The attachment folder a chat.db file name is in: Attachments/xx/yy/<folder>/file.
+    static func attachmentFolder(_ filename: String?) -> String? {
+        guard let filename, let range = filename.range(of: "/Attachments/") else { return nil }
+        let parts = filename[range.upperBound...].split(separator: "/")
+        return parts.count >= 3 ? parts[2].uppercased() : nil
+    }
+
+    func expandingHome(_ path: String) -> String {
+        path == "~" ? env.homeDirectory : path.hasPrefix("~/") ? env.homeDirectory + path.dropFirst() : path
+    }
+
+    /// Messages attachments that are in iCloud and that Messages itself no longer keeps here.
+    /// Only those copies go: Messages doesn't use them, and iCloud has the attachment. Anything
+    /// Messages points to, anything not synced, and everything when Messages in iCloud is off stays.
     func messagesItems() -> [CleanupItem] {
-        let messages = library.appendingPathComponent("Messages")
-        let attachments = messages.appendingPathComponent("Attachments")
+        let attachments = library.appendingPathComponent("Messages/Attachments")
         let (total, _) = measure(attachments)
         guard total >= limits.cache else { return [] }
         var leftover: [String] = []
         var parts: [CleanupPart] = []
         var leftoverBytes: Int64 = 0
         var newest: Date?
-        if messagesInICloud() {
-            let rows = Self.query(messages.appendingPathComponent("chat.db").path, """
-                SELECT a.original_guid, a.filename, MAX(m.date) FROM attachment a
-                LEFT JOIN message_attachment_join j ON j.attachment_id = a.ROWID LEFT JOIN message m ON m.ROWID = j.message_id
-                WHERE a.ck_sync_state = 1 AND a.transfer_state = 0 AND a.original_guid IS NOT NULL GROUP BY a.ROWID
-                """)
-            var cloudOnly: [String: String?] = [:]
-            var sent: [String: Date] = [:]
-            for row in rows {
-                guard let guid = row[0]?.uppercased() else { continue }
-                cloudOnly[guid] = row[1]
-                if let raw = row[2].flatMap(Double.init), raw > 0 {
-                    // Seconds since 2001, or nanoseconds in newer databases.
-                    sent[guid] = Date(timeIntervalSinceReferenceDate: raw > 1e11 ? raw / 1e9 : raw)
-                }
-            }
+        let cloud = messagesCloudOnly()
+        if let cloud {
             // Attachments/xx/yy/<original id>/file
             for first in (try? fm.contentsOfDirectory(atPath: attachments.path)) ?? [] {
                 let firstURL = attachments.appendingPathComponent(first)
                 for second in (try? fm.contentsOfDirectory(atPath: firstURL.path)) ?? [] {
                     let secondURL = firstURL.appendingPathComponent(second)
-                    for folder in (try? fm.contentsOfDirectory(atPath: secondURL.path)) ?? [] {
-                        guard let pointer = cloudOnly[folder.uppercased()] else { continue }
-                        // Messages's own copy is there after all: it's in use.
-                        if let pointer, fm.fileExists(atPath: (pointer as NSString).expandingTildeInPath) { continue }
+                    for folder in (try? fm.contentsOfDirectory(atPath: secondURL.path)) ?? [] where cloud.folders.contains(folder.uppercased()) {
                         let url = secondURL.appendingPathComponent(folder)
                         guard isRealFolder(url) else { continue }
                         let (bytes, modified) = measure(url)
+                        guard bytes > 0 else { continue }
                         leftover.append(url.path)
-                        parts.append(CleanupPart(path: url.path, bytes: bytes, date: sent[folder.uppercased()] ?? modified))
+                        // Undated counts as new, so an age range never takes it.
+                        parts.append(CleanupPart(path: url.path, bytes: bytes, date: cloud.sent[folder.uppercased()]))
                         leftoverBytes += bytes
                         if let modified, modified > (newest ?? .distantPast) { newest = modified }
                     }
@@ -812,7 +860,7 @@ public struct DiskCleaner {
         if leftoverBytes >= limits.cache {
             items.append(CleanupItem(kind: .systemData, name: "Messages attachments in iCloud",
                                      detail: "Old copies of photos and files Messages already keeps in iCloud. Only attachments go: your messages stay, Messages doesn't use these copies, and it downloads an attachment from iCloud when you open it. Nothing is removed from iCloud or your other devices.",
-                                     paths: leftover.sorted(), bytes: leftoverBytes, safety: .safe, modified: newest,
+                                     paths: leftover.sorted(), bytes: leftoverBytes, safety: .review, modified: newest,
                                      bundleID: "com.apple.MobileSMS", parts: parts.sorted { $0.path < $1.path }, id: "messages-icloud"))
         }
         let rest = total - leftoverBytes
@@ -829,34 +877,81 @@ public struct DiskCleaner {
     /// Account types whose mail lives on a server: Mail downloads it again when it's needed.
     static let serverMailTypes: Set<String> = ["com.apple.account.IMAP", "com.apple.account.Exchange"]
 
-    /// Attachments Mail downloaded from IMAP and Exchange accounts. The server keeps every one,
-    /// and Mail downloads an attachment again when you open its message. Mailboxes kept only on
-    /// this Mac, POP accounts, drafts and the outbox are never touched.
-    func mailItems() -> [CleanupItem] {
+    /// Mailboxes whose names say drafts or the outbox, in the languages Mail and mail servers use.
+    static let draftMailboxNames: Set<String> = [
+        "drafts", "draft", "outbox", "sendlater", "send later", "entwürfe", "brouillons", "borradores", "bozze",
+        "concepten", "rascunhos", "utkast", "kladder", "luonnokset", "szkice", "koncepty", "piszkozatok", "taslaklar",
+        "черновики", "чернетки", "πρόχειρα", "טיוטות", "مسودات", "下書き", "草稿", "草稿箱", "임시 보관함",
+    ]
+
+    /// Where Mail keeps its mail, and the mailboxes it keeps on a server: "ACCOUNT/Parent/Child",
+    /// from Mail's own index. Nil when either can't be read, so no mail goes.
+    struct MailScope {
+        let root: URL
+        let mailboxes: Set<String>
+
+        /// The mailbox a path in Mail's folder is in, as "ACCOUNT/Parent/Child".
+        func mailbox(of path: String) -> String? {
+            guard path.hasPrefix(root.path + "/") else { return nil }
+            let parts = path.dropFirst(root.path.count + 1).split(separator: "/")
+            guard let account = parts.first else { return nil }
+            let names = parts.dropFirst().prefix { $0.hasSuffix(".mbox") }.map { $0.dropLast(5) }
+            return names.isEmpty ? nil : account.uppercased() + "/" + names.joined(separator: "/")
+        }
+
+        /// A mailbox on the server that isn't drafts or the outbox.
+        func allows(_ path: String) -> Bool {
+            guard let box = mailbox(of: path), mailboxes.contains(box) else { return false }
+            return !box.split(separator: "/").dropFirst().contains { name in
+                let lower = name.lowercased()
+                return lower.contains("draft") || DiskCleaner.draftMailboxNames.contains(lower)
+            }
+        }
+    }
+
+    func mailScope() -> MailScope? {
         let mail = library.appendingPathComponent("Mail")
         let versions = ((try? fm.contentsOfDirectory(atPath: mail.path)) ?? []).filter { $0.hasPrefix("V") && Int($0.dropFirst()) != nil }
-        guard let version = versions.max(by: { Int($0.dropFirst())! < Int($1.dropFirst())! }) else { return [] }
+        guard let version = versions.max(by: { Int($0.dropFirst())! < Int($1.dropFirst())! }) else { return nil }
         let root = mail.appendingPathComponent(version)
-        let rows = Self.query(library.appendingPathComponent("Accounts/Accounts4.sqlite").path,
-                              "SELECT a.ZIDENTIFIER, t.ZIDENTIFIER FROM ZACCOUNT a JOIN ZACCOUNTTYPE t ON a.ZACCOUNTTYPE = t.Z_PK")
+        guard let accounts = Self.queryRows(library.appendingPathComponent("Accounts/Accounts4.sqlite").path,
+                                            "SELECT a.ZIDENTIFIER, t.ZIDENTIFIER FROM ZACCOUNT a JOIN ZACCOUNTTYPE t ON a.ZACCOUNTTYPE = t.Z_PK"),
+              let boxes = Self.queryRows(root.appendingPathComponent("MailData/Envelope Index").path, "SELECT url FROM mailboxes")
+        else { return nil }
         var onServer = Set<String>()
-        for row in rows { if let id = row[0], let type = row[1], Self.serverMailTypes.contains(type) { onServer.insert(id.uppercased()) } }
+        for row in accounts { if let id = row[0], let type = row[1], Self.serverMailTypes.contains(type) { onServer.insert(id.uppercased()) } }
+        var mailboxes = Set<String>()
+        for row in boxes {
+            // imap://<account>/<mailbox>: local:// is kept only on this Mac.
+            guard let text = row[0], let url = URL(string: text), ["imap", "ews"].contains(url.scheme?.lowercased() ?? ""),
+                  let account = url.host?.uppercased(), onServer.contains(account) else { continue }
+            let path = url.path.trimmingCharacters(in: CharacterSet(charactersIn: "/"))
+            if !path.isEmpty { mailboxes.insert(account + "/" + path) }
+        }
+        return mailboxes.isEmpty ? nil : MailScope(root: root, mailboxes: mailboxes)
+    }
+
+    /// Attachments Mail downloaded into mailboxes on an IMAP or Exchange server. The server keeps
+    /// every one, and Mail downloads an attachment again when you open its message. Mailboxes kept
+    /// only on this Mac, POP accounts, drafts and the outbox are never touched.
+    func mailItems() -> [CleanupItem] {
+        guard let scope = mailScope() else { return [] }
         var paths: [String] = []
         var parts: [CleanupPart] = []
         var bytes: Int64 = 0
         var newest: Date?
-        for account in (try? fm.contentsOfDirectory(atPath: root.path)) ?? [] where onServer.contains(account.uppercased()) {
-            let accountURL = root.appendingPathComponent(account)
+        let accounts = Set(scope.mailboxes.compactMap { $0.split(separator: "/").first.map(String.init) })
+        for account in (try? fm.contentsOfDirectory(atPath: scope.root.path)) ?? [] where accounts.contains(account.uppercased()) {
+            let accountURL = scope.root.appendingPathComponent(account)
             guard let walker = fm.enumerator(at: accountURL, includingPropertiesForKeys: [.isDirectoryKey], options: [],
                                              errorHandler: { _, _ in true }) else { continue }
             for case let found as URL in walker {
                 // The walker may spell the folder another way (/private/var for /var): rebuilt from the account's own path.
                 guard let range = found.path.range(of: "/" + account + "/") else { continue }
                 let url = accountURL.appendingPathComponent(String(found.path[range.upperBound...]))
-                let name = url.lastPathComponent.lowercased()
-                if name.hasSuffix(".mbox"), name.contains("draft") || name.contains("outbox") { walker.skipDescendants(); continue }
                 guard url.lastPathComponent == "Attachments", isRealFolder(url) else { continue }
                 walker.skipDescendants()
+                guard scope.allows(url.path) else { continue }
                 // Attachments/<message number>/<part>/file, next to Messages/<message number>.emlx.
                 let messagesFolder = url.deletingLastPathComponent().appendingPathComponent("Messages")
                 for number in (try? fm.contentsOfDirectory(atPath: url.path)) ?? [] where !number.hasPrefix(".") {
@@ -864,9 +959,9 @@ public struct DiskCleaner {
                     guard isRealFolder(folder) else { continue }
                     let measured = measure(folder)
                     guard measured.bytes > 0 else { continue }
-                    let date = Self.mailDate(messagesFolder, number) ?? measured.modified
                     paths.append(folder.path)
-                    parts.append(CleanupPart(path: folder.path, bytes: measured.bytes, date: date))
+                    // Undated counts as new, so an age range never takes it.
+                    parts.append(CleanupPart(path: folder.path, bytes: measured.bytes, date: Self.mailDate(messagesFolder, number)))
                     bytes += measured.bytes
                     if let modified = measured.modified, modified > (newest ?? .distantPast) { newest = modified }
                 }
@@ -879,49 +974,116 @@ public struct DiskCleaner {
                             parts: parts.sorted { $0.path < $1.path }, id: "mail-attachments")]
     }
 
-    /// The Date header of a message Mail keeps, from the start of its .emlx file.
+    /// Of an item's paths, the ones still fine to move now. Messages and Mail are asked again just
+    /// before moving: what they use may have changed since the scan.
+    func stillRemovable(_ item: CleanupItem) -> [String] {
+        switch item.id {
+        case "messages-icloud":
+            guard let cloud = messagesCloudOnly() else { return [] }
+            let attachments = library.appendingPathComponent("Messages/Attachments").path + "/"
+            return item.paths.filter { path in
+                // Attachments/xx/yy/<folder>, nothing deeper or elsewhere.
+                guard path.hasPrefix(attachments) else { return false }
+                let parts = path.dropFirst(attachments.count).split(separator: "/", omittingEmptySubsequences: false)
+                return parts.count == 3 && cloud.folders.contains(parts[2].uppercased())
+            }
+        case "mail-attachments":
+            guard let scope = mailScope() else { return [] }
+            return item.paths.filter { path in
+                // .../<mailbox>.mbox/.../Attachments/<message number>
+                let url = URL(fileURLWithPath: path)
+                return url.deletingLastPathComponent().lastPathComponent == "Attachments" && scope.allows(path)
+            }
+        default:
+            return item.paths
+        }
+    }
+
+    /// The Date header of a message Mail keeps, from its .emlx file.
     static func mailDate(_ messages: URL, _ number: String) -> Date? {
         for name in ["\(number).partial.emlx", "\(number).emlx"] {
             guard let handle = try? FileHandle(forReadingFrom: messages.appendingPathComponent(name)) else { continue }
             defer { try? handle.close() }
-            let head = String(decoding: (try? handle.read(upToCount: 16_384)) ?? Data(), as: UTF8.self)
-            for line in head.split(separator: "\n", omittingEmptySubsequences: false) {
-                if line.trimmingCharacters(in: .whitespaces).isEmpty { break }   // end of the headers
-                guard line.lowercased().hasPrefix("date:") else { continue }
-                return parseMailDate(String(line.dropFirst(5)).trimmingCharacters(in: .whitespacesAndNewlines))
+            // Up to the end of the headers, however long they are, within reason.
+            var data = Data()
+            while data.count < 1_048_576, let chunk = try? handle.read(upToCount: 65_536), !chunk.isEmpty {
+                data.append(chunk)
+                if data.range(of: Data("\n\n".utf8)) != nil || data.range(of: Data("\r\n\r\n".utf8)) != nil { break }
+            }
+            return headerDate(String(decoding: data, as: UTF8.self))
+        }
+        return nil
+    }
+
+    /// The Date header of a message's headers: lines folded onto the next joined, CR LF or LF.
+    static func headerDate(_ text: String) -> Date? {
+        var lines = text.replacingOccurrences(of: "\r\n", with: "\n").replacingOccurrences(of: "\r", with: "\n")
+            .components(separatedBy: "\n")
+        // An .emlx starts with the message's length on a line of its own.
+        if let first = lines.first, !first.isEmpty, first.trimmingCharacters(in: .whitespaces).allSatisfy(\.isNumber) { lines.removeFirst() }
+        var headers: [String] = []
+        for line in lines {
+            if line.trimmingCharacters(in: .whitespaces).isEmpty { break }   // end of the headers
+            if line.first == " " || line.first == "\t", !headers.isEmpty {
+                headers[headers.count - 1] += " " + line.trimmingCharacters(in: .whitespaces)
+            } else {
+                headers.append(line)
+            }
+        }
+        guard let header = headers.first(where: { $0.lowercased().hasPrefix("date:") }) else { return nil }
+        return parseMailDate(String(header.dropFirst(5)))
+    }
+
+    /// "Mon, 12 Oct 2026 17:37:20 +0000 (UTC)", and the older forms mail still carries: no weekday,
+    /// no seconds, a zone by name, a two-digit year. Nil for anything before 1970.
+    static func parseMailDate(_ text: String) -> Date? {
+        var clean = text.replacingOccurrences(of: #"\([^)]*\)"#, with: " ", options: .regularExpression)
+            .replacingOccurrences(of: #"\s+"#, with: " ", options: .regularExpression)
+            .trimmingCharacters(in: .whitespaces)
+        if let comma = clean.firstIndex(of: ","), clean.distance(from: clean.startIndex, to: comma) <= 9 {
+            clean = clean[clean.index(after: comma)...].trimmingCharacters(in: .whitespaces)
+        }
+        if clean.hasSuffix(" UT") { clean = clean.dropLast(3) + " +0000" }
+        let formatter = DateFormatter()
+        formatter.locale = Locale(identifier: "en_US_POSIX")
+        formatter.timeZone = TimeZone(identifier: "UTC")
+        formatter.isLenient = false
+        var start = DateComponents(calendar: Calendar(identifier: .gregorian), timeZone: TimeZone(identifier: "UTC"), year: 1950, month: 1, day: 1)
+        start.hour = 0
+        formatter.twoDigitStartDate = start.date
+        let earliest = Date(timeIntervalSince1970: 0)
+        for year in ["yyyy", "yy"] {
+            for time in ["HH:mm:ss Z", "HH:mm Z", "HH:mm:ss zzz", "HH:mm zzz", "HH:mm:ss"] {
+                formatter.dateFormat = "d MMM \(year) \(time)"
+                // "yyyy" reads "26" as the year 26: the two-digit year is tried next.
+                if let date = formatter.date(from: clean), date >= earliest { return date }
             }
         }
         return nil
     }
 
-    static func parseMailDate(_ text: String) -> Date? {
-        let formatter = DateFormatter()
-        formatter.locale = Locale(identifier: "en_US_POSIX")
-        // "Mon, 12 Oct 2026 17:37:20 +0000 (UTC)": the comment and the weekday are optional.
-        let clean = text.replacingOccurrences(of: #"\s*\(.*\)$"#, with: "", options: .regularExpression)
-        for format in ["EEE, d MMM yyyy HH:mm:ss Z", "d MMM yyyy HH:mm:ss Z", "EEE, d MMM yyyy HH:mm Z", "EEE, d MMM yyyy HH:mm:ss zzz"] {
-            formatter.dateFormat = format
-            if let date = formatter.date(from: clean) { return date }
-        }
-        return nil
-    }
-
     /// Rows from a database read-only, as text. Empty if it can't be opened.
-    static func query(_ path: String, _ sql: String) -> [[String?]] {
+    static func query(_ path: String, _ sql: String) -> [[String?]] { queryRows(path, sql) ?? [] }
+
+    /// Rows from a database read-only, as text. Nil if it can't be opened or read.
+    static func queryRows(_ path: String, _ sql: String) -> [[String?]]? {
+        guard FileManager.default.fileExists(atPath: path) else { return nil }
         var db: OpaquePointer?
-        guard sqlite3_open_v2(path, &db, SQLITE_OPEN_READONLY, nil) == SQLITE_OK else { sqlite3_close(db); return [] }
+        guard sqlite3_open_v2(path, &db, SQLITE_OPEN_READONLY, nil) == SQLITE_OK else { sqlite3_close(db); return nil }
         defer { sqlite3_close(db) }
         sqlite3_busy_timeout(db, 3000)
         var statement: OpaquePointer?
-        guard sqlite3_prepare_v2(db, sql, -1, &statement, nil) == SQLITE_OK else { return [] }
+        guard sqlite3_prepare_v2(db, sql, -1, &statement, nil) == SQLITE_OK else { return nil }
         defer { sqlite3_finalize(statement) }
         var rows: [[String?]] = []
-        while sqlite3_step(statement) == SQLITE_ROW {
+        while true {
+            let step = sqlite3_step(statement)
+            if step == SQLITE_DONE { return rows }
+            guard step == SQLITE_ROW else { return nil }
             rows.append((0..<sqlite3_column_count(statement)).map { column in
                 sqlite3_column_text(statement, column).map { String(cString: $0) }
             })
         }
-        return rows
     }
 
     public var trashFolder: URL { home.appendingPathComponent(".Trash") }
@@ -951,39 +1113,47 @@ public struct DiskCleaner {
 
     // MARK: Actions
 
+    /// What's in the Trash now, by name: what Empty Trash empties, if you confirm.
+    public func trashEntries() -> Set<String> {
+        Set(((try? fm.contentsOfDirectory(atPath: trashFolder.path)) ?? []).filter { $0 != ".DS_Store" })
+    }
+
     /// Empties the Trash for good, and notes the space in the saved report. Returns what it freed.
+    /// Given the names you saw when you confirmed, only those go: nothing moved there since.
     @discardableResult
-    public func emptyTrash() -> (freed: Int64, failures: [String]) {
+    public func emptyTrash(only names: Set<String>? = nil) -> (freed: Int64, failures: [String]) {
         guard let entries = try? fm.contentsOfDirectory(at: trashFolder, includingPropertiesForKeys: nil) else {
             return (0, ["macOS didn't let MacSync open the Trash. Give it Full Disk Access, or empty it in Finder."])
         }
         var freed: Int64 = 0
         var failures: [String] = []
-        for entry in entries where entry.lastPathComponent != ".DS_Store" {
+        for entry in entries where entry.lastPathComponent != ".DS_Store" && names?.contains(entry.lastPathComponent) != false {
             let size = measure(entry).bytes
             do { try fm.removeItem(at: entry); freed += size } catch { failures.append("\(entry.lastPathComponent): \(error.localizedDescription)") }
         }
-        if var report = lastReport() {
+        updateReport { report in
             report.items.removeAll { $0.id == "trash" }
             let left = measure(trashFolder).bytes
             if left >= 1_000_000 { report.items.append(trashItem(left)) }
             if let free = report.volumeFree { report.volumeFree = free + freed }
-            save(report)
         }
         return (freed, failures)
     }
 
     /// Measures the Trash again and updates the saved report, so its size is current without a whole scan.
+    /// Only the Trash's own line changes, whatever else changed the report meanwhile.
     @discardableResult
     public func refreshTrash() -> CleanupReport? {
-        guard var report = lastReport() else { return nil }
         let bytes = measure(trashFolder).bytes
-        let before = report.items.first { $0.id == "trash" }?.bytes ?? 0
-        guard (bytes >= 1_000_000 ? bytes : 0) != before else { return report }
-        report.items.removeAll { $0.id == "trash" }
-        if bytes >= 1_000_000 { report.items.append(trashItem(bytes)) }
-        save(report)
-        return report
+        let shown = bytes >= 1_000_000 ? bytes : 0
+        return withReportLock {
+            guard var report = lastReport() else { return nil }
+            guard shown != (report.items.first { $0.id == "trash" }?.bytes ?? 0) else { return report }
+            report.items.removeAll { $0.id == "trash" }
+            if shown > 0 { report.items.append(trashItem(shown)) }
+            save(report)
+            return report
+        }
     }
 
     /// Simulators for iOS versions that aren't installed. Returns false if Xcode's tool failed.
@@ -1023,8 +1193,10 @@ public struct DiskCleaner {
     @discardableResult
     public func moveToTrash(_ items: [CleanupItem], progress: (String) -> Void = { _ in }) -> CleanupResult {
         var result = CleanupResult(finishedAt: now())
-        let report = lastReport()
-        let scanned = Dictionary((report?.items ?? []).map { ($0.id, $0) }, uniquingKeysWith: { a, _ in a })
+        let scanned = Dictionary((lastReport()?.items ?? []).map { ($0.id, $0) }, uniquingKeysWith: { a, _ in a })
+        // What moved, with its size, and what was gone already: both leave the saved report.
+        var moved: [String: Int64] = [:]
+        var gone = Set<String>()
         for asked in items {
             // What the scan found, not what the caller says: paths can't be slipped in.
             guard var item = scanned[asked.id], item.removable else {
@@ -1041,44 +1213,69 @@ public struct DiskCleaner {
             }
             if let id = item.bundleID, isRunning(id) { result.waiting.append(item); continue }
             progress("Moving \(item.name) to the Trash…")
+            // Messages and Mail are asked again now: what they use may have changed since the scan.
+            let paths = stillRemovable(item)
+            if paths.count < item.paths.count {
+                let app = item.id == "messages-icloud" ? "Messages uses them again, or Messages in iCloud is off"
+                    : "Mail no longer keeps their mailbox on a server"
+                result.failures.append("\(item.name): \(item.paths.count - paths.count) stayed, as \(app). Scan again to see what's left.")
+            }
+            let partBytes = Dictionary((item.parts ?? []).map { ($0.path, $0.bytes) }, uniquingKeysWith: { a, _ in a })
             var problems: [String] = []
-            var moved = 0
-            for path in item.paths {
+            var done = item
+            done.paths = []
+            done.bytes = 0
+            for path in paths {
                 if let why = refusal(path) {
-                    if why != "it's gone already" { problems.append(why) }
+                    if why == "it's gone already" { gone.insert(path) } else { problems.append(why) }
                     continue
                 }
-                do { try trash(URL(fileURLWithPath: path)); moved += 1 } catch {
+                // Measured before it moves, when the scan's size covers more than this one path.
+                let bytes = partBytes[path] ?? (item.paths.count == 1 ? item.bytes : measure(URL(fileURLWithPath: path)).bytes)
+                do {
+                    try trash(URL(fileURLWithPath: path))
+                    moved[path] = bytes
+                    done.paths.append(path)
+                    done.bytes += bytes
+                } catch {
                     problems.append((error as NSError).code == NSFileWriteNoPermissionError
                                     ? "macOS didn't allow it. Give MacSync Full Disk Access and try again."
                                     : error.localizedDescription)
                 }
             }
-            if problems.isEmpty { result.trashed.append(item) }
-            else { result.failures.append("\(item.name): \(problems.first!)" + (moved > 0 ? " (\(moved) of \(item.paths.count) moved)" : "")) }
-        }
-        if var report {
-            // An item only partly moved keeps the rest of its parts.
-            let movedPaths = Set(result.trashed.flatMap(\.paths))
-            report.items = report.items.compactMap { item in
-                guard result.trashed.contains(where: { $0.id == item.id }) else { return item }
-                guard var parts = item.parts else { return nil }
-                parts.removeAll { movedPaths.contains($0.path) }
-                guard !parts.isEmpty else { return nil }
-                var rest = item
-                rest.parts = parts
-                rest.paths = parts.map(\.path)
-                rest.bytes = parts.reduce(0) { $0 + $1.bytes }
-                return rest
+            if !done.paths.isEmpty {
+                let movedPaths = Set(done.paths)
+                done.parts = item.parts?.filter { movedPaths.contains($0.path) }
+                result.trashed.append(done)
             }
-            report.lastResult = result
+            if let first = problems.first {
+                result.failures.append("\(item.name): \(first)" + (done.paths.isEmpty ? "" : " (\(done.paths.count) of \(paths.count) moved)"))
+            }
+        }
+        let removed = Set(moved.keys).union(gone)
+        let finished = result
+        updateReport { report in
+            // What moved or was gone leaves its item; the rest of the item stays.
+            report.items = report.items.compactMap { item in
+                guard item.paths.contains(where: removed.contains) else { return item }
+                var rest = item
+                rest.paths.removeAll(where: removed.contains)
+                if var parts = item.parts {
+                    parts.removeAll { removed.contains($0.path) }
+                    rest.parts = parts
+                    rest.bytes = parts.reduce(0) { $0 + $1.bytes }
+                } else {
+                    rest.bytes = max(0, item.bytes - item.paths.reduce(0) { $0 + (moved[$1] ?? 0) })
+                }
+                return rest.paths.isEmpty ? nil : rest
+            }
+            report.lastResult = finished
             // The space only comes back when the Trash is emptied, so the Trash grows instead.
-            if result.freed > 0 {
+            if finished.freed > 0 {
                 let before = report.items.first { $0.id == "trash" }?.bytes ?? 0
                 report.items.removeAll { $0.id == "trash" }
-                report.items.append(trashItem(before + result.freed))
+                report.items.append(trashItem(before + finished.freed))
             }
-            save(report)
         }
         return result
     }

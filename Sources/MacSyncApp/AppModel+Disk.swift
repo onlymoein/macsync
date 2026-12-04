@@ -28,7 +28,8 @@ extension AppModel {
 
     func moveToTrash(_ items: [CleanupItem]) {
         let items = items.filter(\.removable)
-        guard !items.isEmpty, !scanningDisk else { return }
+        // Not while the Trash is being emptied or simulators removed.
+        guard !items.isEmpty, !scanningDisk, !diskActionRunning else { return }
         trashingDisk.formUnion(items.map(\.id))
         let cleaner = engine.cleaner
         Task {
@@ -51,13 +52,16 @@ extension AppModel {
                 NSWorkspace.shared.openApplication(at: app, configuration: NSWorkspace.OpenConfiguration())
             }
         case .emptyTrash, .removeOldSimulators:
-            guard !trashingDisk.contains(item.id) else { return }
+            // Never while anything is moving to the Trash: what's moving there isn't what you saw.
+            guard trashingDisk.isEmpty, !scanningDisk else { return }
             trashingDisk.insert(item.id)
+            let names = trashWhenAsked
+            trashWhenAsked = nil
             diskProgress = action == .emptyTrash ? "Emptying the Trash…" : "Removing old simulators…"
             let cleaner = engine.cleaner
             Task {
                 let failures: [String] = await Blocking {
-                    if action == .emptyTrash { return cleaner.emptyTrash().failures }
+                    if action == .emptyTrash { return cleaner.emptyTrash(only: names).failures }
                     return cleaner.removeOldSimulators() ? [] : ["Xcode's simctl couldn't remove them. Is Xcode installed?"]
                 }.value
                 trashingDisk.remove(item.id)
@@ -67,6 +71,16 @@ extension AppModel {
                 else if let report = cleaner.lastReport() { show(report, resetSelection: false) }
             }
         }
+    }
+
+    /// Notes what's in the Trash as you ask to empty it, so only that goes.
+    func noteTrashForEmptying() {
+        trashWhenAsked = engine.cleaner.trashEntries()
+    }
+
+    /// Emptying the Trash or removing simulators is under way.
+    var diskActionRunning: Bool {
+        trashingDisk.contains { id in cleanupReport?.items.first { $0.id == id }?.action != nil }
     }
 
     /// The Trash's size changes outside MacSync too: measured again whenever the menu opens.

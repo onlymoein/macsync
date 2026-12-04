@@ -217,54 +217,126 @@ final class DiskCleanupTests: XCTestCase {
         XCTAssertEqual(process.terminationStatus, 0)
     }
 
-    func testMessagesOnlyRemovesUnusedCopiesThatAreInICloud() throws {
-        let big = String(repeating: "m", count: 20_000)
-        // In iCloud, not downloaded, its own pointer empty: the old copy can go.
-        try file("Library/Messages/Attachments/aa/01/AAAA0000-0000-0000-0000-000000000001/IMG_1.PNG", big)
-        // In iCloud but Messages's own copy is here: in use, stays.
-        try file("Library/Messages/Attachments/aa/02/AAAA0000-0000-0000-0000-000000000002/IMG_2.PNG", big)
-        try file("Library/Messages/Attachments/bb/02/at_0_B2/IMG_2.PNG", big)
-        // Not synced: the only copy, stays.
-        try file("Library/Messages/Attachments/aa/03/AAAA0000-0000-0000-0000-000000000003/IMG_3.PNG", big)
-        let homePath = home.path
+    func messagesDB(_ rows: [String]) throws {
+        try? FileManager.default.removeItem(at: home.appendingPathComponent("Library/Messages/chat.db"))
         try sqlite(home.appendingPathComponent("Library/Messages/chat.db"), """
-            CREATE TABLE attachment (original_guid TEXT, filename TEXT, ck_sync_state INTEGER, transfer_state INTEGER);
+            CREATE TABLE attachment (guid TEXT, original_guid TEXT, filename TEXT, ck_sync_state INTEGER, transfer_state INTEGER);
             CREATE TABLE message (date INTEGER);
             CREATE TABLE message_attachment_join (message_id INTEGER, attachment_id INTEGER);
-            INSERT INTO attachment VALUES ('AAAA0000-0000-0000-0000-000000000001', '\(homePath)/Library/Messages/Attachments/cc/01/at_0_C1/IMG_1.PNG', 1, 0);
-            INSERT INTO attachment VALUES ('AAAA0000-0000-0000-0000-000000000002', '\(homePath)/Library/Messages/Attachments/bb/02/at_0_B2/IMG_2.PNG', 1, 0);
-            INSERT INTO attachment VALUES ('AAAA0000-0000-0000-0000-000000000003', NULL, 0, 0);
-            """)
+            """ + rows.map { "INSERT INTO attachment VALUES (\($0));" }.joined(separator: "\n"))
+    }
+
+    func testMessagesOnlyRemovesUnusedCopiesThatAreInICloud() throws {
+        let big = String(repeating: "m", count: 20_000)
+        let att = home.path + "/Library/Messages/Attachments"
+        // In iCloud, not downloaded, the file it points to gone: what's left in its folder can go.
+        try file("Library/Messages/Attachments/aa/01/A1/IMG_1.MOV", big)
+        // In iCloud but Messages's own copy is here: in use, stays.
+        try file("Library/Messages/Attachments/aa/02/A2/IMG_2.PNG", big)
+        // Not synced: the only copy, stays.
+        try file("Library/Messages/Attachments/aa/03/A3/IMG_3.PNG", big)
+        // In iCloud, but another row that isn't uses the same folder: stays.
+        try file("Library/Messages/Attachments/aa/04/A4/IMG_4.PNG", big)
+        try messagesDB([
+            "'A1', 'A1', '~/Library/Messages/Attachments/aa/01/A1/IMG_1.HEIC', 1, 0",
+            "'A2', 'A2', '\(att)/aa/02/A2/IMG_2.PNG', 1, 0",
+            "'A3', 'A3', NULL, 0, 0",
+            "'A4', 'A4', NULL, 1, 0",
+            "'at_1_A4', 'A4', '~/Library/Messages/Attachments/aa/04/A4/gone.png', 2, 5",
+        ])
         var cleaner = self.cleaner()
         cleaner.hasFullDiskAccess = { true }
         cleaner.messagesInICloud = { true }
         let item = try XCTUnwrap(cleaner.scan().items.first { $0.id == "messages-icloud" })
-        XCTAssertEqual(item.paths.map { URL(fileURLWithPath: $0).lastPathComponent }, ["AAAA0000-0000-0000-0000-000000000001"])
+        XCTAssertEqual(item.paths.map { URL(fileURLWithPath: $0).lastPathComponent }, ["A1"])
         XCTAssertEqual(item.bundleID, "com.apple.MobileSMS", "waits while Messages is open")
+        XCTAssertEqual(item.parts?.first?.date, nil, "undated, so an age range never takes it")
 
         cleaner.messagesInICloud = { false }
         XCTAssertNil(cleaner.scan().items.first { $0.id == "messages-icloud" }, "with Messages in iCloud off, nothing goes")
     }
 
-    func testMailOnlyRemovesAttachmentsOfServerAccounts() throws {
-        let big = String(repeating: "a", count: 20_000)
-        try file("Library/Mail/V10/IMAP-1/INBOX.mbox/X/Data/1/Attachments/5/2/report.pdf", big)
-        try file("Library/Mail/V10/IMAP-1/Drafts.mbox/X/Data/1/Attachments/6/2/draft.pdf", big)
-        try file("Library/Mail/V10/POP-1/INBOX.mbox/X/Data/1/Attachments/7/2/only-here.pdf", big)
-        try file("Library/Mail/V10/LOCAL/Mine.mbox/X/Data/1/Attachments/8/2/mine.pdf", big)
+    func testMessagesAreAskedAgainJustBeforeMoving() throws {
+        let big = String(repeating: "m", count: 20_000)
+        try file("Library/Messages/Attachments/aa/01/A1/IMG_1.MOV", big)
+        try file("Library/Messages/Attachments/aa/02/A2/IMG_2.MOV", big)
+        try messagesDB(["'A1', 'A1', NULL, 1, 0", "'A2', 'A2', NULL, 1, 0"])
+        var cleaner = self.cleaner()
+        cleaner.hasFullDiskAccess = { true }
+        cleaner.messagesInICloud = { true }
+        let item = try XCTUnwrap(cleaner.scan().items.first { $0.id == "messages-icloud" })
+        XCTAssertEqual(item.paths.count, 2)
+        // Since the scan, Messages downloaded A2 again.
+        try messagesDB(["'A1', 'A1', NULL, 1, 0", "'A2', 'A2', NULL, 1, 5"])
+        let result = cleaner.moveToTrash([item])
+        XCTAssertEqual(result.trashed.first?.paths.map { URL(fileURLWithPath: $0).lastPathComponent }, ["A1"])
+        XCTAssertTrue(FileManager.default.fileExists(atPath: home.appendingPathComponent("Library/Messages/Attachments/aa/02/A2/IMG_2.MOV").path))
+        XCTAssertEqual(result.failures.count, 1, "says what stayed")
+
+        // Messages in iCloud turned off since: nothing moves.
+        try file("Library/Messages/Attachments/aa/03/A3/IMG_3.MOV", big)
+        try messagesDB(["'A3', 'A3', NULL, 1, 0"])
+        let again = try XCTUnwrap(cleaner.scan().items.first { $0.id == "messages-icloud" })
+        cleaner.messagesInICloud = { false }
+        XCTAssertTrue(cleaner.moveToTrash([again]).trashed.isEmpty)
+        XCTAssertTrue(FileManager.default.fileExists(atPath: home.appendingPathComponent("Library/Messages/Attachments/aa/03/A3/IMG_3.MOV").path))
+    }
+
+    func mailAccounts(_ rows: String, mailboxes: [String]) throws {
+        try? FileManager.default.removeItem(at: home.appendingPathComponent("Library/Accounts/Accounts4.sqlite"))
         try sqlite(home.appendingPathComponent("Library/Accounts/Accounts4.sqlite"), """
             CREATE TABLE ZACCOUNTTYPE (Z_PK INTEGER, ZIDENTIFIER TEXT);
             CREATE TABLE ZACCOUNT (ZIDENTIFIER TEXT, ZACCOUNTTYPE INTEGER);
             INSERT INTO ZACCOUNTTYPE VALUES (1, 'com.apple.account.IMAP'), (2, 'com.apple.account.POP'), (3, 'com.apple.account.OnMyDevice');
-            INSERT INTO ZACCOUNT VALUES ('IMAP-1', 1), ('POP-1', 2), ('LOCAL', 3);
+            INSERT INTO ZACCOUNT VALUES \(rows);
             """)
+        let index = home.appendingPathComponent("Library/Mail/V10/MailData/Envelope Index")
+        try? FileManager.default.removeItem(at: index)
+        try sqlite(index, "CREATE TABLE mailboxes (ROWID INTEGER PRIMARY KEY, url TEXT);"
+                   + mailboxes.map { "INSERT INTO mailboxes (url) VALUES ('\($0)');" }.joined())
+    }
+
+    func testMailOnlyRemovesAttachmentsOfServerMailboxes() throws {
+        let big = String(repeating: "a", count: 20_000)
+        try file("Library/Mail/V10/IMAP-1/INBOX.mbox/X/Data/1/Attachments/5/2/report.pdf", big)
+        try file("Library/Mail/V10/IMAP-1/[Gmail].mbox/All Mail.mbox/X/Data/Attachments/9/2/all.pdf", big)
+        try file("Library/Mail/V10/IMAP-1/Drafts.mbox/X/Data/1/Attachments/6/2/draft.pdf", big)
+        try file("Library/Mail/V10/IMAP-1/Entwürfe.mbox/X/Data/1/Attachments/10/2/draft.pdf", big)
+        try file("Library/Mail/V10/IMAP-1/OnlyHere.mbox/X/Data/1/Attachments/11/2/local.pdf", big)
+        try file("Library/Mail/V10/POP-1/INBOX.mbox/X/Data/1/Attachments/7/2/only-here.pdf", big)
+        try file("Library/Mail/V10/LOCAL/Mine.mbox/X/Data/1/Attachments/8/2/mine.pdf", big)
+        try mailAccounts("('IMAP-1', 1), ('POP-1', 2), ('LOCAL', 3)", mailboxes: [
+            "imap://IMAP-1/INBOX", "imap://IMAP-1/%5BGmail%5D/All%20Mail", "imap://IMAP-1/Drafts", "imap://IMAP-1/Entw%C3%BCrfe",
+            "local://IMAP-1/OnlyHere", "imap://POP-1/INBOX", "local://LOCAL/Mine",
+        ])
         var cleaner = self.cleaner()
         cleaner.hasFullDiskAccess = { true }
         let item = try XCTUnwrap(cleaner.scan().items.first { $0.id == "mail-attachments" })
-        XCTAssertEqual(item.paths.count, 1)
-        XCTAssertTrue(item.paths[0].hasSuffix("IMAP-1/INBOX.mbox/X/Data/1/Attachments/5"), "drafts, POP and local mailboxes stay")
+        XCTAssertEqual(item.paths.map { URL(fileURLWithPath: $0).lastPathComponent }.sorted(), ["5", "9"],
+                       "drafts in any language, mailboxes only on this Mac, POP and local accounts stay")
         XCTAssertEqual(item.bundleID, "com.apple.mail")
         XCTAssertTrue(item.removable)
+
+        // Without Mail's index, nothing of Mail goes.
+        try FileManager.default.removeItem(at: home.appendingPathComponent("Library/Mail/V10/MailData/Envelope Index"))
+        XCTAssertNil(cleaner.scan().items.first { $0.id == "mail-attachments" })
+    }
+
+    func testMailIsAskedAgainJustBeforeMoving() throws {
+        let big = String(repeating: "a", count: 20_000)
+        try file("Library/Mail/V10/IMAP-1/INBOX.mbox/X/Data/1/Attachments/5/2/report.pdf", big)
+        try file("Library/Mail/V10/IMAP-1/Work.mbox/X/Data/1/Attachments/6/2/work.pdf", big)
+        try mailAccounts("('IMAP-1', 1)", mailboxes: ["imap://IMAP-1/INBOX", "imap://IMAP-1/Work"])
+        var cleaner = self.cleaner()
+        cleaner.hasFullDiskAccess = { true }
+        let item = try XCTUnwrap(cleaner.scan().items.first { $0.id == "mail-attachments" })
+        XCTAssertEqual(item.paths.count, 2)
+        // Since the scan, Work became a mailbox kept only on this Mac.
+        try mailAccounts("('IMAP-1', 1)", mailboxes: ["imap://IMAP-1/INBOX", "local://IMAP-1/Work"])
+        let result = cleaner.moveToTrash([item])
+        XCTAssertEqual(result.trashed.first?.paths.count, 1)
+        XCTAssertTrue(FileManager.default.fileExists(atPath: home.appendingPathComponent("Library/Mail/V10/IMAP-1/Work.mbox/X/Data/1/Attachments/6/2/work.pdf").path))
+        XCTAssertEqual(cleaner.lastReport()?.items.first { $0.id == "mail-attachments" }?.paths.count, 1, "what stayed is still listed")
     }
 
     func testMailAttachmentsAreDatedByTheirMessageAndCanGoByAge() throws {
@@ -274,20 +346,19 @@ final class DiskCleanupTests: XCTestCase {
         try file("\(data)/Messages/5.partial.emlx", "123\nFrom: a@b.c\nDate: Mon, 12 Oct 2020 17:37:20 +0000 (UTC)\nSubject: old\n\nbody")
         try file("\(data)/Attachments/6/2/new.pdf", big)
         try file("\(data)/Messages/6.partial.emlx", "123\nDate: \(DateFormatter.mailHeader.string(from: Date()))\n\nbody")
+        // No message to date it by: counts as new, so it never goes by age.
+        try file("\(data)/Attachments/8/2/undated.pdf", big)
         try file("\(data)/Messages/7.emlx", "just a message, no attachment")
-        try sqlite(home.appendingPathComponent("Library/Accounts/Accounts4.sqlite"), """
-            CREATE TABLE ZACCOUNTTYPE (Z_PK INTEGER, ZIDENTIFIER TEXT);
-            CREATE TABLE ZACCOUNT (ZIDENTIFIER TEXT, ZACCOUNTTYPE INTEGER);
-            INSERT INTO ZACCOUNTTYPE VALUES (1, 'com.apple.account.IMAP');
-            INSERT INTO ZACCOUNT VALUES ('IMAP-1', 1);
-            """)
+        try mailAccounts("('IMAP-1', 1)", mailboxes: ["imap://IMAP-1/INBOX"])
         var cleaner = self.cleaner()
         cleaner.hasFullDiskAccess = { true }
         let item = try XCTUnwrap(cleaner.scan().items.first { $0.id == "mail-attachments" })
-        XCTAssertEqual(item.parts?.count, 2)
+        XCTAssertEqual(item.parts?.count, 3)
+        XCTAssertNil(item.parts?.first { $0.path.hasSuffix("/8") }?.date)
         let year = item.limited(to: .year)
         XCTAssertEqual(year.paths.map { URL(fileURLWithPath: $0).lastPathComponent }, ["5"])
-        XCTAssertEqual(item.limited(to: .all).paths.count, 2)
+        XCTAssertEqual(item.limited(to: .month).paths.count, 1)
+        XCTAssertEqual(item.limited(to: .all).paths.count, 3)
 
         let result = cleaner.moveToTrash([year])
         XCTAssertEqual(result.trashed.count, 1, "\(result.failures) \(result.waiting.count)")
@@ -296,7 +367,83 @@ final class DiskCleanupTests: XCTestCase {
         XCTAssertTrue(FileManager.default.fileExists(atPath: home.appendingPathComponent("\(data)/Messages/5.partial.emlx").path),
                       "only the attachment goes: the message stays")
         let rest = try XCTUnwrap(cleaner.lastReport()?.items.first { $0.id == "mail-attachments" })
-        XCTAssertEqual(rest.parts?.count, 1, "the newer attachment is still listed")
+        XCTAssertEqual(rest.parts?.count, 2, "the newer attachments are still listed")
+    }
+
+    func testMailDatesInTheFormsMailCarries() throws {
+        func year(_ text: String) -> Int? {
+            DiskCleaner.parseMailDate(text).map { Calendar(identifier: .gregorian).dateComponents(in: TimeZone(identifier: "UTC")!, from: $0).year! }
+        }
+        XCTAssertEqual(year("Mon, 12 Oct 2020 17:37:20 +0000 (UTC)"), 2020)
+        XCTAssertEqual(year("12 Oct 2020 17:37:20 -0700"), 2020)
+        XCTAssertEqual(year("Mon, 12 Oct 2020 17:37 +0000"), 2020)
+        XCTAssertEqual(year("Mon, 12 Oct 2020 17:37:20 GMT"), 2020)
+        XCTAssertEqual(year("Mon, 12 Oct 2020 17:37:20 UT"), 2020)
+        XCTAssertEqual(year("Mon,  2 Oct 2020  7:37:20 EST"), 2020)
+        XCTAssertEqual(year("Mon, 12 Oct 98 17:37:20 +0000"), 1998, "a two-digit year")
+        XCTAssertEqual(year("Mon, 12 Oct 26 17:37:20 +0000"), 2026, "never the year 26")
+        XCTAssertNil(year("Thu, 1 Jan 1960 00:00:00 +0000"), "nothing before 1970")
+        XCTAssertNil(year("yesterday"))
+
+        // CR LF line ends, a folded header, and the length line .emlx files start with.
+        let crlf = "2048\r\nFrom: a@b.c\r\nDate: Mon, 12 Oct 2020\r\n 17:37:20 +0000\r\nSubject: x\r\n\r\nDate: Tue, 1 Jan 2030 00:00:00 +0000\r\n"
+        XCTAssertEqual(DiskCleaner.headerDate(crlf).map { Calendar(identifier: .gregorian).component(.year, from: $0) }, 2020,
+                       "the body's own Date line isn't a header")
+        // Headers longer than one read.
+        let messages = home.appendingPathComponent("Messages")
+        try FileManager.default.createDirectory(at: messages, withIntermediateDirectories: true)
+        let long = "100\n" + (0..<3000).map { "X-Long-\($0): \(String(repeating: "x", count: 40))\n" }.joined()
+            + "Date: Mon, 12 Oct 2020 17:37:20 +0000\n\nbody"
+        try long.write(to: messages.appendingPathComponent("1.emlx"), atomically: true, encoding: .utf8)
+        XCTAssertNotNil(DiskCleaner.mailDate(messages, "1"))
+    }
+
+    func testAPartlyFailedMoveCountsOnlyWhatMoved() throws {
+        let big = String(repeating: "a", count: 20_000)
+        let data = "Library/Mail/V10/IMAP-1/INBOX.mbox/X/Data/1"
+        try file("\(data)/Attachments/5/2/a.pdf", big)
+        try file("\(data)/Attachments/6/2/b.pdf", big)
+        try mailAccounts("('IMAP-1', 1)", mailboxes: ["imap://IMAP-1/INBOX"])
+        var cleaner = self.cleaner()
+        cleaner.hasFullDiskAccess = { true }
+        let item = try XCTUnwrap(cleaner.scan().items.first { $0.id == "mail-attachments" })
+        let bin = trashFolder
+        cleaner.trash = { url in
+            if url.lastPathComponent == "6" { throw CocoaError(.fileWriteNoPermission) }
+            try FileManager.default.moveItem(at: url, to: bin.appendingPathComponent(UUID().uuidString))
+        }
+        let result = cleaner.moveToTrash([item])
+        XCTAssertEqual(result.trashed.first?.paths.map { URL(fileURLWithPath: $0).lastPathComponent }, ["5"])
+        XCTAssertEqual(result.freed, item.parts?.first { $0.path.hasSuffix("/5") }?.bytes)
+        XCTAssertEqual(result.failures.count, 1)
+        let report = try XCTUnwrap(cleaner.lastReport())
+        XCTAssertEqual(report.items.first { $0.id == "mail-attachments" }?.paths.map { URL(fileURLWithPath: $0).lastPathComponent }, ["6"])
+        XCTAssertEqual(report.items.first { $0.id == "trash" }?.bytes, result.freed)
+    }
+
+    func testReportChangesAreNeverLost() throws {
+        try file("Library/Caches/com.here.app/cache.db")
+        let cleaner = self.cleaner(installed: [("com.here.app", "Here")])
+        cleaner.scan()
+        DispatchQueue.concurrentPerform(iterations: 40) { n in
+            cleaner.updateReport { report in
+                report.items.append(CleanupItem(kind: .systemData, name: "n\(n)", detail: "", paths: [], bytes: 1, safety: .info, id: "n\(n)"))
+            }
+            if n % 5 == 0 { cleaner.refreshTrash() }
+        }
+        let ids = Set(cleaner.lastReport()?.items.map(\.id) ?? [])
+        XCTAssertTrue((0..<40).allSatisfy { ids.contains("n\($0)") })
+    }
+
+    func testEmptyTrashOnlyEmptiesWhatYouSaw() throws {
+        let cleaner = self.cleaner()
+        let trash = home.appendingPathComponent(".Trash")
+        try file(".Trash/seen.txt", "x")
+        let seen = cleaner.trashEntries()
+        try file(".Trash/arrived-since.txt", "y")
+        let result = cleaner.emptyTrash(only: seen)
+        XCTAssertTrue(result.failures.isEmpty)
+        XCTAssertEqual(try FileManager.default.contentsOfDirectory(atPath: trash.path), ["arrived-since.txt"])
     }
 
 }

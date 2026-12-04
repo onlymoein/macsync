@@ -62,7 +62,7 @@ export const features = [
   { icon: "trash", color: "#ff453a", title: "Remove everywhere", text: "Remove an app from all your Macs at once, or from just this one.",
     points: ["Homebrew uninstalls its apps", "Everything else goes to the Trash", "Each Mac asks before removing", "Bring Back if you change your mind"] },
   { icon: "disk", color: "#34c759", title: "Free up space", text: "See what fills your disk, in plain words, and move what you don't need to the Trash.",
-    points: ["Caches and developer files, ticked for you", "Leftovers of apps you deleted", "Big old files, installers and exact duplicates", "What's inside System Data, explained"] },
+    points: ["Caches and developer files, ticked for you", "Mail and Messages attachments your server or iCloud keeps", "Big old files, installers and exact duplicates", "Empty Trash, right there"] },
   { icon: "clock", color: "#8e8e93", title: "Safe by design", text: "Nothing changes until you press Apply, and every Apply can be undone.",
     points: ["Preview everything first", "A restore point before each Apply", "Go back to any of the last 20", "Updates itself while you work"] },
   { icon: "key", color: "#ac8e68", title: "Ready to work", text: "The same apps open at login, extensions are in place, and a list helps you sign in.",
@@ -148,9 +148,11 @@ export const sections = [
     points: ["Install All, Update All or Remove All", "Checked against checksums and the signature", "Installed in the launcher's folder", "A bar with each step and its percent", "Homebrew's list kept true, nothing downloaded twice"] },
   { id: "disk", label: "Free Up Space", shot: "disk", title: "Free Up Space",
     text: "What takes room on this Mac, each thing explained, with a tick to move it to the Trash.",
-    points: ["App caches and developer files: Xcode, Homebrew, npm, uv, Gradle and more", "Data left by apps you deleted, grouped by app",
-      "Big files you haven't opened in a while, old installers and exact duplicates", "Inside System Data: iPhone backups, Messages attachments, the Trash, snapshots",
-      "Only what makes itself again is ticked; your own files say Look first", "Everything goes to the Trash, and nothing about it leaves this Mac"] },
+    points: ["App caches and developer files: Xcode builds and test devices, Homebrew, npm, uv, Gradle, Android images and more", "Data left by apps you deleted, grouped by app",
+      "Big files you haven't opened in a while, old installers, exact duplicates and downloaded moving wallpapers",
+      "Mail and Messages attachments, only those your mail server or iCloud keeps: all, a month or older, or a year or older",
+      "Inside System Data: iPhone backups, Docker, snapshots and purgeable space, each with a button to deal with it",
+      "Apply moves what you ticked to the Trash, and Empty Trash gets the space back"] },
   { id: "toRemove", label: "Removed", shot: "toRemove", title: "Removed on your other Macs",
     text: "Apps you deleted somewhere else.",
     points: ["Uninstall here, or Keep Here", "Homebrew uninstalls; the rest go to the Trash", "Nothing is lost"] },
@@ -178,9 +180,10 @@ export const spacePoints = [
   "Caches and developer files: Xcode, Homebrew, npm, uv, Gradle, Cargo",
   "Leftovers of apps you deleted, grouped by app",
   "Big files you haven't opened in months, old installers, exact duplicates",
-  "What's inside System Data: iPhone backups, Messages attachments, snapshots",
+  "Mail and Messages attachments your mail server or iCloud already keeps, a month or a year or older",
+  "Only attachments go: your messages and conversations stay",
   "Only what makes itself again is ticked for you",
-  "Everything goes to the Trash, so nothing is gone for good",
+  "Everything goes to the Trash first, then Empty Trash gets the space back",
 ];
 
 // The demo in the Free Up Space section: made-up items, sizes in GB.
@@ -191,6 +194,8 @@ export const spaceDemo = [
   { kind: "Leftover", name: "Apps you deleted (7)", gb: 3.3, color: "#ff9f0a", safe: false },
   { kind: "Big file", name: "Old installers in Downloads", gb: 9.7, color: "#bf5af2", safe: false },
   { kind: "Duplicate", name: "Exact copies (23 files)", gb: 2.6, color: "#ff375f", safe: false },
+  { kind: "Mail", name: "Attachments on the mail server, a year or older", gb: 6.8, color: "#64d2ff", safe: false },
+  { kind: "Messages", name: "Attachments in iCloud, a month or older", gb: 7.5, color: "#5e5ce6", safe: false },
 ];
 
 export const homebrewPoints = [
@@ -282,7 +287,8 @@ macsync upgrade
 macsync files
 # what takes space, then move what's safe to the Trash
 macsync clean
-macsync clean --safe`;
+macsync clean --safe
+macsync clean --empty-trash`;
 
 export const faq = [
   ["What is MacSync?", "MacSync is a free, open-source menu bar app for macOS 13 and later that keeps several Macs set up the same way. It syncs the Dock, apps, system settings, config files, AI tools and developer setup through your own iCloud Drive, and changes nothing until you press Apply."],
@@ -299,7 +305,8 @@ export const faq = [
   ["How does it install apps I downloaded myself?", "It finds where the app is published, through Homebrew's public list or the app's own update feed, downloads it from there, checks it, and installs it or opens the installer."],
   ["Does it sync Xcode and Android Studio?", "Their settings, themes, key bindings and templates, plus the simulators and Android SDK packages each Mac has. Never provisioning profiles, keystores or adb keys, and Android licenses are never accepted for you."],
   ["Does it work with ArtCraft Launcher?", "Yes. Craft apps install into the launcher's folder and are recorded in its list, so the launcher shows them and keeps them updated."],
-  ["How do I free up space on my Mac?", "Open MacSync's menu and click Free Up. It lists app caches, developer files like Xcode's build folder, data left by apps you deleted, big files you haven't used, exact duplicates, and what's inside System Data, each with what it is. Caches and developer files are ticked for you because they make themselves again; your own files never are. Everything you pick goes to the Trash, so you can put it back."],
+  ["How do I free up space on my Mac?", "Open MacSync's menu and click Free Up. It lists app caches, developer files like Xcode's build folder, data left by apps you deleted, big files you haven't used, exact duplicates, and what's inside System Data, each with what it is. Caches and developer files are ticked for you because they make themselves again; your own files never are. It also finds Mail and Messages attachments your mail server or iCloud already keeps, with a choice of all, a month or older, or a year or older. Everything you pick goes to the Trash, so you can put it back, and Empty Trash gets the space back."],
+  ["Can it remove Mail and Messages attachments safely?", "Only the ones kept somewhere else, and only the attachments: your messages and conversations stay. For Mail, that's attachments in the mailboxes Mail itself lists as on your IMAP or Exchange server, which keeps every one; Mail downloads one again when you open its message. Mailboxes kept only on your Mac, POP accounts, drafts in any language and the outbox are never touched. For Messages, only with Messages in iCloud on, and only old copies no attachment in Messages points to. Right before moving, MacSync asks Mail and Messages again, so anything that changed since the scan stays. Each waits until you quit Mail or Messages, and you pick how old: all, a month or older, or a year or older. An attachment whose date isn't known only goes with All."],
   ["Does Free Up Space delete anything?", "No. It moves what you tick to the Trash, where you can put it back, and only things a scan listed in your home folder. It never touches macOS itself, iCloud Drive's own folder or MacSync's sync folder, and nothing it finds is synced to your other Macs. The space comes back when you empty the Trash."],
   ["What if I don't like a change?", "Press Undo in the menu, or open History and restore any of the last 20 applies. Installed apps stay installed."],
   ["How does it stay up to date?", "MacSync checks for a new version when you open its menu and every ten minutes, and installs it once it isn't busy. Turn that off in Settings, or click Check in the menu."],

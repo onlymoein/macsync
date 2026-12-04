@@ -39,9 +39,10 @@ struct DiskPanel: View {
                             Label("\(DiskCleaner.format(trash.bytes)) is in the Trash. The space comes back when it's emptied.", systemImage: "trash")
                                 .font(.callout)
                             Spacer(minLength: 6)
-                            Button(model.trashingDisk.contains("trash") ? "Emptying…" : "Empty Trash") { confirmEmpty = true }
+                            Button(model.trashingDisk.contains("trash") ? "Emptying…" : "Empty Trash") { model.noteTrashForEmptying(); confirmEmpty = true }
                                 .primaryGlassButton().controlSize(.small)
-                                .disabled(model.trashingDisk.contains("trash"))
+                                // Not while something is on its way there: only what you saw goes.
+                                .disabled(!model.trashingDisk.isEmpty)
                         }
                     }
                     ForEach(model.diskActionFailures, id: \.self) { Text($0).font(.caption).foregroundStyle(Color.warning) }
@@ -253,10 +254,10 @@ private struct DiskItemRow: View {
                 if item.bytes > 0 { Text(DiskCleaner.format(item.bytes)).font(.callout.monospacedDigit()).foregroundStyle(.secondary) }
                 if let action = item.action {
                     Button(action.title) {
-                        if action == .emptyTrash { confirmEmpty = true } else { model.perform(action, on: item) }
+                        if action == .emptyTrash { model.noteTrashForEmptying(); confirmEmpty = true } else { model.perform(action, on: item) }
                     }
                     .glassButton().controlSize(.small)
-                    .disabled(model.trashingDisk.contains(item.id))
+                    .disabled(action == .emptyTrash || action == .removeOldSimulators ? !model.trashingDisk.isEmpty : model.trashingDisk.contains(item.id))
                 }
                 if !item.paths.isEmpty {
                     Button { model.revealInFinder(item) } label: { Image(systemName: "magnifyingglass") }

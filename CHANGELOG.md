@@ -1,5 +1,16 @@
 # Changelog
 
+## 1.1.4
+
+A careful look at removing Mail and Messages attachments, and fixes for what it found.
+
+- **Asked again right before moving:** Mail and Messages attachments are checked once more just before they go. One Messages started using again, or every one when Messages in iCloud was turned off since the scan, stays; so does one whose mailbox is no longer on the server. MacSync says how many stayed.
+- **Mail goes by Mail's own list of mailboxes:** only attachments in mailboxes Mail lists as on an IMAP or Exchange server go. Mailboxes kept only on this Mac stay, even in a server account, and drafts stay in any language.
+- **Messages is stricter:** a folder any attachment in Messages points to stays, not only the one it was found by.
+- **Dates read right:** two-digit years, CR LF line ends, folded and long headers, zones by name. An attachment whose date isn't known now counts as new, so it only goes with All, never by age.
+- **Nothing lost when things happen at once:** Empty Trash and Remove Old Simulators wait until moving is done, Empty Trash only deletes what was there when you confirmed, and the Trash's size, a move and a scan no longer overwrite each other's results.
+- When only some of an item moved, what moved is counted and the rest stays listed.
+
 ## 1.1.3
 
 - **Pick how old:** Mail and Messages attachments have a menu: All, A month or older, or A year or older (a month unless you pick). Each attachment is dated by its message. Also `macsync clean --older-than all|month|year`.

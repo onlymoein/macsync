@@ -98,6 +98,8 @@ final class AppModel: ObservableObject {
     /// Items on their way to the Trash.
     @Published var trashingDisk: Set<String> = []
     @Published var diskActionFailures: [String] = []
+    /// What was in the Trash when you pressed Empty Trash: only that is deleted.
+    var trashWhenAsked: Set<String>?
     /// How old Mail and Messages attachments must be to go, per item. A month unless you pick.
     @Published var diskAges: [String: CleanupAge] = (UserDefaults.standard.dictionary(forKey: "disk.ages") as? [String: String] ?? [:])
         .compactMapValues(CleanupAge.init(rawValue:)) {
