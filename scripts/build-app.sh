@@ -18,6 +18,15 @@ rm -rf "$APP"
 mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Helpers" "$APP/Contents/Resources"
 cp "$BIN/MacSyncApp" "$APP/Contents/MacOS/MacSync"
 cp "$BIN/macsync" "$APP/Contents/Helpers/macsync"
+# Swift Build (the default since Swift 6.4) writes the deployment target where the SDK version goes
+# (swiftlang/swift-build#1887), so macOS would draw MacSync as an old app: no Liquid Glass. Put the
+# real SDK version back.
+SDK_VERSION=$(xcrun --sdk macosx --show-sdk-version)
+MIN_VERSION=$(sed -n 's/.*\.macOS(\.v\([0-9]*\)).*/\1/p' Package.swift).0
+for b in "$APP/Contents/MacOS/MacSync" "$APP/Contents/Helpers/macsync"; do
+  vtool -set-build-version macos "$MIN_VERSION" "$SDK_VERSION" -replace -output "$b.fixed" "$b"
+  mv "$b.fixed" "$b"
+done
 
 ICONSET=build/AppIcon.iconset
 mkdir -p "$ICONSET"

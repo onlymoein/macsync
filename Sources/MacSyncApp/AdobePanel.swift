@@ -119,7 +119,7 @@ struct AdobePanel: View {
                     }
                 }
             }
-            .padding(18)
+            .padding(16)
             .glassPanel()
         }
     }

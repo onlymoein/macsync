@@ -2,11 +2,13 @@
 
 ## 1.1.7
 
-Sections you can tell apart, the way System Settings groups things.
+Built the way Apple's own Mac apps are.
 
-- **Each section is its own box:** white on the grey window (a lighter grey in dark mode), with a thin edge and more room between boxes.
-- **Free Up Space groups are separate:** App caches, Developer files and the rest each sit in their own inset box, with a thin line between items.
-- **The menu has lines between Your Macs, Updates and Storage.**
+- **Liquid Glass, for real:** MacSync was built so macOS treated it as an older app and drew it without Liquid Glass (a Swift 6.4 build bug, swiftlang/swift-build#1887). It's now marked as built with the current SDK, so the window, toolbar and buttons get the system's glass.
+- **A sidebar, like System Settings:** Dock, Apps, Creative Apps, AI, Settings, Config Files, Login and Sign-In, Updates, Free Up Space and History, each with a coloured icon and a count of what's waiting. Each page opens with its icon, name and a line saying what it's for.
+- **A toolbar:** Import and Share, then Apply on the right as the one blue button. Undo shows there after an Apply.
+- **Clean boxes:** light grey groups on white, one spacing throughout, and a section never repeats its page's name.
+- Free Up Space's groups each sit in their own box, with a thin line between items. The menu has lines between Your Macs, Updates and Storage.
 
 ## 1.1.6
 

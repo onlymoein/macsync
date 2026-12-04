@@ -70,7 +70,7 @@ struct DiskPanel: View {
                 }
             }
         }
-        .padding(18)
+        .padding(16)
         .glassPanel()
         .confirmationDialog("Move \(model.selectedDiskItems.count) item\(model.selectedDiskItems.count == 1 ? "" : "s") to the Trash?",
                             isPresented: $confirm) {

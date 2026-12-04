@@ -126,7 +126,7 @@ struct FilesPanel: View {
                     if !shared.isEmpty { sharedList }
                 }
             }
-            .padding(18)
+            .padding(16)
             .glassPanel()
             .removeChoices($remove, model: model)
         }
@@ -296,7 +296,7 @@ struct ExtrasRemovedPanel: View {
                     }
                 }
             }
-            .padding(18)
+            .padding(16)
             .glassPanel()
         }
     }
@@ -376,7 +376,7 @@ struct LoginItemsPanel: View {
                     }
                 }
             }
-            .padding(18)
+            .padding(16)
             .glassPanel()
             .removeChoices($remove, model: model)
         }
@@ -427,7 +427,7 @@ struct PackagesPanel: View {
                     if !mine.isEmpty { mineList }
                 }
             }
-            .padding(18)
+            .padding(16)
             .glassPanel()
             .removeChoices($remove, model: model)
         }
@@ -527,7 +527,7 @@ struct SignInPanel: View {
                         .font(.caption).foregroundStyle(.secondary)
                 }
             }
-            .padding(18)
+            .padding(16)
             .glassPanel()
         }
     }
@@ -624,7 +624,7 @@ struct UpdatesPanel: View {
                 }
             }
         }
-        .padding(18)
+        .padding(16)
         .glassPanel()
     }
 }
@@ -679,7 +679,7 @@ struct AIAppsPanel: View {
                 }
             }
         }
-        .padding(18)
+        .padding(16)
         .glassPanel()
         .onAppear { if model.aiApps.isEmpty { model.loadAIApps() } }
     }

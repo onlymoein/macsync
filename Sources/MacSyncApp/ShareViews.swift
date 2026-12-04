@@ -145,7 +145,7 @@ struct SharedSetupsPanel: View {
                     .padding(.horizontal, 8).padding(.vertical, 3)
                 }
             }
-            .padding(18)
+            .padding(16)
             .glassPanel()
         }
     }

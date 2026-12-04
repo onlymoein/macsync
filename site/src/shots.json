@@ -9,75 +9,75 @@
  },
  "section-adobe": {
   "width": 1360,
-  "height": 626
+  "height": 618
  },
  "section-ai-apps": {
   "width": 1360,
-  "height": 774
+  "height": 766
  },
  "section-ai": {
   "width": 1360,
-  "height": 546
+  "height": 538
  },
  "section-appStore": {
   "width": 1360,
-  "height": 446
+  "height": 438
  },
  "section-apps": {
   "width": 1360,
-  "height": 478
+  "height": 470
  },
  "section-artcraft": {
   "width": 1360,
-  "height": 2516
+  "height": 2508
  },
  "section-artcraftBusy": {
   "width": 1360,
-  "height": 2520
+  "height": 2516
  },
  "section-config": {
   "width": 1360,
-  "height": 666
+  "height": 658
  },
  "section-disk": {
   "width": 1360,
-  "height": 3186
+  "height": 3178
  },
  "section-dock": {
   "width": 1360,
-  "height": 594
+  "height": 586
  },
  "section-history": {
   "width": 1360,
-  "height": 314
+  "height": 306
  },
  "section-settings": {
   "width": 1360,
-  "height": 1072
+  "height": 1064
  },
  "section-share": {
   "width": 1360,
-  "height": 1468
+  "height": 1480
  },
  "section-signin": {
   "width": 1360,
-  "height": 596
+  "height": 588
  },
  "section-toRemove": {
   "width": 1360,
-  "height": 342
+  "height": 334
  },
  "section-tools": {
   "width": 1360,
-  "height": 446
+  "height": 438
  },
  "section-updates": {
   "width": 1360,
-  "height": 748
+  "height": 740
  },
  "welcome": {
   "width": 1120,
-  "height": 1570
+  "height": 1578
  },
  "window": {
   "width": 1360,

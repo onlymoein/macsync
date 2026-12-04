@@ -27,25 +27,29 @@ final class ReviewWindow {
     var isVisible: Bool { window?.isVisible == true }
 
     func show(model: AppModel) {
-        // Every section starts folded each time the window opens; you open what you want.
+        // Each page shows its sections open, as System Settings does. Free Up Space's own groups
+        // and the long lists (tools, history) still start folded.
         if window?.isVisible != true {
             let defaults = UserDefaults.standard
-            for key in defaults.dictionaryRepresentation().keys where key.hasPrefix("review.") && key.hasSuffix(".open") {
+            for key in defaults.dictionaryRepresentation().keys where key.hasPrefix("review.disk.") && key.hasSuffix(".open") {
                 defaults.set(false, forKey: key)
             }
-            for key in ReviewWindow.sectionKeys { defaults.set(false, forKey: key) }
+            for key in ReviewWindow.sectionKeys { defaults.set(!ReviewWindow.startFolded.contains(key), forKey: key) }
         }
         if window == nil {
             let host = NSHostingController(rootView: ReviewView(model: model))
+            // The SwiftUI toolbar and title become the window's own, as in Apple's apps.
+            if #available(macOS 14.0, *) { host.sceneBridgingOptions = [.toolbars, .title] }
             let window = NSWindow(contentViewController: host)
-            window.title = "Sync"
+            window.title = "MacSync"
             window.styleMask = [.titled, .closable, .resizable, .miniaturizable, .fullSizeContentView]
-            window.titlebarAppearsTransparent = true
+            window.toolbarStyle = .unified
+            // Each page shows its own title in its header, as System Settings does.
             window.titleVisibility = .hidden
             // Off: dragging Dock icons in the window must not move the window.
             window.isMovableByWindowBackground = false
-            window.setContentSize(NSSize(width: 680, height: 720))
-            window.contentMinSize = NSSize(width: 560, height: 460)
+            window.setContentSize(NSSize(width: 940, height: 720))
+            window.contentMinSize = NSSize(width: 760, height: 480)
             window.isReleasedWhenClosed = false
             window.center()
             // Closing the window lets an update that was waiting for it go in.
@@ -62,6 +66,9 @@ final class ReviewWindow {
     }
 
     func close() { window?.close() }
+
+    /// Long lists that start folded even on their own page.
+    static let startFolded: Set<String> = ["review.tools.open", "review.thisMacTools.open"]
 
     static let sectionKeys = ["dock", "notInstalled", "artcraft", "apps", "appStore", "tools", "thisMac", "thisMacTools", "toRemove",
                               "extrasRemoved", "settings", "appSettings", "history", "homebrew", "signIn", "loginItems", "packages",

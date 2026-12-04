@@ -7,8 +7,8 @@ extension Color {
     /// A section box: white in light mode, a step lighter than the window in dark mode.
     static let panel = Color(nsColor: NSColor(name: "MacSyncPanel") { appearance in
         appearance.bestMatch(from: [.darkAqua, .aqua]) == .darkAqua
-            ? NSColor(white: 1, alpha: 0.055)
-            : NSColor.white
+            ? NSColor(white: 1, alpha: 0.06)
+            : NSColor(white: 0, alpha: 0.04)
     })
     /// Orange that stays readable on glass: deep amber in light mode, soft amber in dark mode.
     static let warning = Color(nsColor: NSColor(name: "MacSyncWarning") { appearance in
@@ -25,12 +25,11 @@ extension View {
     /// with a hairline edge. Glass belongs to floating bars, not content.
     func glassPanel(cornerRadius: CGFloat = 12) -> some View {
         self.background(Color.panel, in: RoundedRectangle(cornerRadius: cornerRadius, style: .continuous))
-            .overlay(RoundedRectangle(cornerRadius: cornerRadius, style: .continuous).strokeBorder(Color(nsColor: .separatorColor).opacity(0.6), lineWidth: 0.5))
     }
 
     /// A group inside a section's box: a faint grey inset, so groups read as separate.
     func insetGroup(cornerRadius: CGFloat = 10) -> some View {
-        self.background(Color.primary.opacity(0.035), in: RoundedRectangle(cornerRadius: cornerRadius, style: .continuous))
+        self.background(Color(nsColor: .controlBackgroundColor), in: RoundedRectangle(cornerRadius: cornerRadius, style: .continuous))
     }
 
     /// Liquid Glass for what floats over the content (the Apply bar), frosted material before macOS 26.
@@ -63,242 +62,345 @@ private struct Backdrop: View {
 
 // MARK: - Window
 
+/// A page of the sync window, listed in its sidebar like System Settings' panes.
+enum ReviewPage: String, CaseIterable, Identifiable, Hashable {
+    case dock, apps, creative, ai, settings, files, updates, signIn, disk, history
+    var id: String { rawValue }
+
+    var title: String {
+        switch self {
+        case .dock: return "Dock"
+        case .apps: return "Apps"
+        case .creative: return "Creative Apps"
+        case .ai: return "AI"
+        case .settings: return "Settings"
+        case .files: return "Config Files"
+        case .updates: return "Updates"
+        case .signIn: return "Login and Sign-In"
+        case .disk: return "Free Up Space"
+        case .history: return "History"
+        }
+    }
+
+    var symbol: String {
+        switch self {
+        case .dock: return "dock.rectangle"
+        case .apps: return "square.grid.2x2.fill"
+        case .creative: return "paintbrush.pointed.fill"
+        case .ai: return "sparkles"
+        case .settings: return "gearshape.fill"
+        case .files: return "doc.text.fill"
+        case .updates: return "arrow.down"
+        case .signIn: return "person.fill"
+        case .disk: return "internaldrive.fill"
+        case .history: return "clock.arrow.circlepath"
+        }
+    }
+
+    /// The tile's colour, as System Settings colours its panes.
+    var color: Color {
+        switch self {
+        case .dock: return .blue
+        case .apps: return .indigo
+        case .creative: return .pink
+        case .ai: return .purple
+        case .settings: return .gray
+        case .files: return .teal
+        case .updates: return .blue
+        case .signIn: return .green
+        case .disk: return .gray
+        case .history: return .orange
+        }
+    }
+
+    /// One line under the page's title saying what it's for.
+    var summary: String {
+        switch self {
+        case .dock: return "The same apps, in the same order, in every Mac's Dock."
+        case .apps: return "Apps and tools your other Macs have, and ones you removed from all of them."
+        case .creative: return "ArtCraft and Adobe apps, installed and kept current on every Mac."
+        case .ai: return "AI apps, and skills, rules and MCP servers for Claude, Codex and Cursor."
+        case .settings: return "Trackpad, keyboard, Finder and more, set the same on every Mac."
+        case .files: return "Your shell, Git, editors and developer setup, on every Mac."
+        case .signIn: return "Apps that open at login, and the ones to sign in to after a new install."
+        case .updates: return "Homebrew apps and tools, kept current on every Mac."
+        case .disk: return "What fills this Mac's disk, and what can go to the Trash."
+        case .history: return "Every Apply, with the restore point saved before it."
+        }
+    }
+
+    /// The coloured tile: a white symbol on the page's colour.
+    func tile(size: CGFloat) -> some View {
+        Image(systemName: symbol)
+            .font(.system(size: size * 0.55, weight: .semibold))
+            .foregroundStyle(.white)
+            .frame(width: size, height: size)
+            .background(color.gradient, in: RoundedRectangle(cornerRadius: size * 0.24, style: .continuous))
+    }
+
+    /// The sidebar's groups, as System Settings groups its panes.
+    static let groups: [[ReviewPage]] = [[.dock, .apps, .creative, .ai], [.settings, .files, .signIn], [.updates, .disk, .history]]
+}
+
 struct ReviewView: View {
     @ObservedObject var model: AppModel
     @State private var sharing = false
-    /// A header chip that was clicked: only its sections show, opened.
-    @State private var filter: ReviewFilter?
     @State private var confirmDiskTrash = false
+    @AppStorage("review.page") private var page: ReviewPage = .dock
 
     var body: some View {
-        ZStack(alignment: .bottom) {
-            Backdrop()
-            ScrollViewReader { scroller in
-            ScrollView {
-                VStack(alignment: .leading, spacing: 20) {
-                    header
-                    if let report = model.lastReport { ResultPanel(report: report, model: model) }
-                    if let message = model.undoMessage {
-                        Label(message, systemImage: "arrow.uturn.backward.circle.fill")
-                            .foregroundStyle(.green).padding(14).frame(maxWidth: .infinity, alignment: .leading).glassPanel()
-                    }
-                    if let filter { FilterBar(filter: filter) { self.filter = nil } }
-                    if filter == nil {
-                    SharedSetupsPanel(model: model)
-                    ToRemovePanel(model: model)
-                    ExtrasRemovedPanel(model: model)
-                    }
-                    if filter == nil || filter == .dock, let plan = model.overview?.dockPlan ?? model.overview?.dockPreview {
-                        DockPanel(plan: plan, model: model, matches: model.overview?.dockPlan == nil)
-                        if !plan.missing.isEmpty { NotInstalledPanel(items: plan.missing, model: model) }
-                    }
-                    if filter == nil {
-                    UpdatesPanel(model: model)
-                    DiskPanel(model: model).id("disk")
-                    AIAppsPanel(model: model)
-                    }
-                    if filter == nil || filter == .craft {
-                        ArtCraftPanel(model: model)
-                        // Creative app suites together: Adobe's sits under ArtCraft.
-                        AdobePanel(model: model)
-                    }
-                    if filter == nil || filter == .apps {
-                    AppsPanel(kind: .apps, model: model)
-                    AppsPanel(kind: .appStore, model: model)
-                    AppsPanel(kind: .tools, model: model)
-                    }
-                    if filter == nil {
-                    ThisMacPanel(kind: .apps, model: model)
-                    ThisMacPanel(kind: .tools, model: model)
-                    PackagesPanel(model: model)
-                    FilesPanel(area: .config, model: model)
-                    FilesPanel(area: .ai, model: model)
-                    FilesPanel(area: .appData, model: model)
-                    FilesPanel(area: .dev, model: model)
-                    LoginItemsPanel(model: model)
-                    }
-                    // Settings sit lower down: Dock and apps first, then settings, then history.
-                    if filter == nil || filter == .settings, let plan = model.overview?.settingsPlan {
-                        SettingsPanel(plan: plan, model: model)
-                    } else if filter == nil, model.proEnabled {
-                        // Always there, like the Dock, so it's clear what's in sync.
-                        SettingsMatchPanel(model: model)
-                    }
-                    if filter == nil {
-                    if model.proEnabled { AppSettingsPanel(model: model) }
-                    SignInPanel(model: model)
-                    HistoryPanel(model: model).id("history")
-                    }
-                    if filter == nil, let overview = model.overview, !overview.hasPendingChanges, !model.canApply, model.lastReport == nil {
-                        VStack(spacing: 8) {
-                            Image(systemName: "checkmark.seal.fill").font(.system(size: 34)).foregroundStyle(.green)
-                            Text("Your Macs match").font(.title3.weight(.semibold))
-                            Text("Every Mac has the same Dock and apps.").foregroundStyle(.secondary)
-                            // A quiet thank-you link, like the menu's Coffee button.
-                            Button {
-                                NSWorkspace.shared.open(URL(string: "https://buymeacoffee.com/onlymoein")!)
-                            } label: {
-                                Label("MacSync is free. Buy me a coffee", systemImage: "cup.and.saucer")
-                            }
-                            .glassButton().controlSize(.small)
-                            .padding(.top, 6)
-                            .help("Opens buymeacoffee.com/onlymoein in your browser")
-                        }
-                        .frame(maxWidth: .infinity, minHeight: 220)
-                    }
-                }
-                .padding(.horizontal, 22)
-                .padding(.top, 34)
-                .padding(.bottom, 96)
-            }
-            .onAppear { jumpToHistory(scroller); jumpToDisk(scroller) }
-            .onChange(of: model.showHistory) { _ in jumpToHistory(scroller) }
-            .onChange(of: model.showDisk) { _ in jumpToDisk(scroller) }
-            }
-            footer
+        NavigationSplitView {
+            sidebar
+        } detail: {
+            detail
         }
-        .frame(minWidth: 560, minHeight: 460)
+        .navigationSplitViewStyle(.balanced)
+        .frame(minWidth: 760, minHeight: 480)
+        .toolbar { toolbar }
         .sheet(isPresented: $sharing) { ShareSheet(model: model) }
         .onChange(of: model.requestShare) { wanted in if wanted { sharing = true; model.requestShare = false } }
-    }
-
-    private var header: some View {
-        VStack(alignment: .leading, spacing: 6) {
-            HStack(alignment: .firstTextBaseline) {
-                Text("Sync your Macs").font(.title2.weight(.semibold))
-                Spacer()
-                HStack(spacing: 8) {
-                    Button { model.chooseSharedSetup() } label: { Label("Import", systemImage: "square.and.arrow.down") }
-                        .help("Open a setup a friend shared with you (a .macsync file)")
-                    Button { sharing = true } label: { Label("Share", systemImage: "square.and.arrow.up") }
-                        .help("Share your setup with a friend")
-                }
-                .controlSize(.large)
-                .fixedSize()
-            }
-            if !chips.isEmpty {
-                HStack(spacing: 8) {
-                    ForEach(chips, id: \.label) { chip in
-                        Button {
-                            withAnimation(.snappy) { filter = filter == chip.filter ? nil : chip.filter }
-                            if filter != nil { chip.filter.open() }
-                        } label: {
-                            Text(chip.label).font(.callout)
-                                .padding(.horizontal, 10).padding(.vertical, 3)
-                                .foregroundStyle(filter == chip.filter ? Color.white : Color.secondary)
-                                .background(filter == chip.filter ? AnyShapeStyle(Color.accentColor) : AnyShapeStyle(Color.primary.opacity(0.06)),
-                                            in: Capsule())
-                        }
-                        .buttonStyle(.plain)
-                        .help(filter == chip.filter ? "Show everything again" : "Show only these")
-                    }
-                }
-            }
-        }
-    }
-
-    private func jumpToHistory(_ scroller: ScrollViewProxy) {
-        guard model.showHistory else { return }
-        UserDefaults.standard.set(true, forKey: "review.history.open")
-        DispatchQueue.main.asyncAfter(deadline: .now() + 0.3) {
-            withAnimation { scroller.scrollTo("history", anchor: .top) }
-            model.showHistory = false
-        }
-    }
-
-    private func jumpToDisk(_ scroller: ScrollViewProxy) {
-        guard model.showDisk else { return }
-        filter = nil
-        UserDefaults.standard.set(true, forKey: "review.disk.open")
-        DispatchQueue.main.asyncAfter(deadline: .now() + 0.3) {
-            withAnimation { scroller.scrollTo("disk", anchor: .top) }
-            model.showDisk = false
-        }
-    }
-
-    private var chips: [(label: String, filter: ReviewFilter)] {
-        var list: [(label: String, filter: ReviewFilter)] = []
-        let wanted = (model.overview?.wantedApps ?? []).filter { model.gotten[$0.app.token] == nil }
-        // ArtCraft apps are listed in the ArtCraft section, so they get their own chip, counted as that
-        // section counts them: from this Mac's ArtCraft folder, not from the other Macs' lists.
-        let apps = wanted.filter { !AppSuite.contains($0) }.count
-        let skipped = Set(model.overview?.skippedApps ?? [])
-        let craft = model.craftApps.isEmpty ? wanted.filter(AppSuite.contains).count
-            : model.craftApps.filter { $0.availableOnMac && !$0.isInstalled && !skipped.contains($0.skipToken) && !model.craftBusy.contains($0.id) }.count
-        if apps > 0 { list.append(("\(apps) app\(apps == 1 ? "" : "s") to get", .apps)) }
-        if craft > 0 { list.append(("\(craft) ArtCraft app\(craft == 1 ? "" : "s")", .craft)) }
-        if let plan = model.overview?.dockPlan {
-            let changes = plan.added.count + plan.removed.count
-            list.append((changes == 0 ? "Dock order" : "\(changes) Dock change\(changes == 1 ? "" : "s")", .dock))
-        }
-        if let plan = model.overview?.settingsPlan {
-            list.append(("\(plan.changes.count) setting\(plan.changes.count == 1 ? "" : "s")", .settings))
-        }
-        return list
-    }
-
-    /// Ticked items in Free Up Space that Apply can move to the Trash.
-    private var diskReady: Bool { !model.selectedDiskItems.isEmpty && model.trashingDisk.isEmpty && !model.scanningDisk }
-
-    private var footer: some View {
-        HStack(spacing: 10) {
-            Group {
-                if let job = model.activeWork {
-                    VStack(alignment: .leading, spacing: 4) {
-                        ProgressView(value: Double(min(job.done, job.total)), total: Double(max(job.total, 1)))
-                            .progressViewStyle(.linear).frame(maxWidth: 260)
-                        TimelineView(.periodic(from: .now, by: 5)) { time in
-                            Text(job.line(at: time.date)).font(.caption).lineLimit(1).truncationMode(.middle)
-                        }
-                    }
-                } else if model.isApplying {
-                    ProgressView().controlSize(.small)
-                    Text(model.progress ?? "Applying…").lineLimit(1)
-                } else if model.upgrading {
-                    ProgressView().controlSize(.small)
-                    Text(model.progress ?? "Checking Homebrew…").lineLimit(1)
-                } else if let error = model.actionError ?? model.errorMessage {
-                    Label(error, systemImage: "exclamationmark.triangle.fill").foregroundStyle(Color.warning).lineLimit(2)
-                } else if !model.selectedDiskItems.isEmpty {
-                    Label("Apply moves \(DiskCleaner.format(model.selectedDiskItems.reduce(Int64(0)) { $0 + $1.bytes })) you ticked in Free Up Space to the Trash",
-                          systemImage: "internaldrive").lineLimit(2)
-                } else if model.canApply {
-                    Label("A restore point is saved first", systemImage: "clock.arrow.circlepath").lineLimit(1)
-                } else {
-                    Label("Nothing to apply on this Mac.", systemImage: "checkmark.circle")
-                        .lineLimit(2)
-                }
-            }
-            .font(.callout)
-            .foregroundStyle(.secondary)
-            Spacer(minLength: 8)
-            if model.lastReport?.restorePoint != nil, model.overview?.lastRestorePoint != nil {
-                Button("Undo") { model.undo() }.glassButton().disabled(model.isApplying)
-            }
-            Button("Close") { ReviewWindow.shared.close() }.glassButton().keyboardShortcut(.cancelAction)
-            Button("Apply") {
-                if model.canApply { model.apply() }
-                if diskReady { confirmDiskTrash = true }
-            }
-                .primaryGlassButton()
-                .keyboardShortcut(.defaultAction)
-                .disabled(!model.canApply && !diskReady)
-        }
+        .onAppear { jump() }
+        .onChange(of: model.showHistory) { _ in jump() }
+        .onChange(of: model.showDisk) { _ in jump() }
         .confirmationDialog("Move \(model.selectedDiskItems.count) item\(model.selectedDiskItems.count == 1 ? "" : "s") to the Trash?",
                             isPresented: $confirmDiskTrash) {
             Button("Move to Trash", role: .destructive) { model.moveToTrash(model.selectedDiskItems) }
         } message: {
-            Text("What you ticked in Free Up Space, \(DiskCleaner.format(model.selectedDiskItems.reduce(Int64(0)) { $0 + $1.bytes })). You can put it back from the Trash, and the space comes back when you empty it. Anything whose app is open waits until you quit it.")
+            Text("What you ticked in Free Up Space, \(DiskCleaner.format(diskBytes)). You can put it back from the Trash, and the space comes back when you empty it. Anything whose app is open waits until you quit it.")
         }
-        .controlSize(.large)
-        .padding(.horizontal, 16)
-        .padding(.vertical, 12)
-        .floatingGlass(cornerRadius: 22)
-        .padding(14)
+    }
+
+    // MARK: Sidebar
+
+    private var sidebar: some View {
+        List(selection: Binding<ReviewPage?>(get: { page }, set: { if let new = $0 { page = new } })) {
+            ForEach(Array(ReviewPage.groups.enumerated()), id: \.offset) { _, group in
+                Section {
+                    ForEach(group) { item in
+                        Label { Text(item.title) } icon: { item.tile(size: 20) }
+                            .badge(count(item))
+                            .tag(item)
+                    }
+                }
+            }
+        }
+        .listStyle(.sidebar)
+        .navigationSplitViewColumnWidth(min: 190, ideal: 210, max: 260)
+        // What's happening, under the list, as Mail shows its activity.
+        .safeAreaInset(edge: .bottom) { status.padding(12) }
+    }
+
+    /// How many things on a page wait for Apply, shown as the sidebar's badge.
+    private func count(_ item: ReviewPage) -> Int {
+        let overview = model.overview
+        switch item {
+        case .dock:
+            guard let plan = overview?.dockPlan else { return 0 }
+            return plan.added.count + plan.removed.count
+        case .apps:
+            let wanted = (overview?.wantedApps ?? []).filter { model.gotten[$0.app.token] == nil }
+            return wanted.filter { !AppSuite.contains($0) }.count
+        case .creative:
+            let skipped = Set(overview?.skippedApps ?? [])
+            return model.craftApps.filter { $0.availableOnMac && !$0.isInstalled && !skipped.contains($0.skipToken) && !model.craftBusy.contains($0.id) }.count
+        case .settings: return overview?.settingsPlan?.changes.count ?? 0
+        case .disk: return model.selectedDiskItems.count
+        default: return 0
+        }
+    }
+
+    @ViewBuilder private var status: some View {
+        Group {
+            if let job = model.activeWork {
+                VStack(alignment: .leading, spacing: 4) {
+                    ProgressView(value: Double(min(job.done, job.total)), total: Double(max(job.total, 1))).progressViewStyle(.linear)
+                    TimelineView(.periodic(from: .now, by: 5)) { time in
+                        Text(job.line(at: time.date)).lineLimit(2).truncationMode(.middle)
+                    }
+                }
+            } else if model.isApplying || model.upgrading {
+                HStack(spacing: 6) {
+                    ProgressView().controlSize(.small)
+                    Text(model.progress ?? (model.isApplying ? "Applying…" : "Checking Homebrew…")).lineLimit(2)
+                }
+            } else if let error = model.actionError ?? model.errorMessage {
+                Label(error, systemImage: "exclamationmark.triangle.fill").foregroundStyle(Color.warning).lineLimit(3)
+            } else if let message = model.undoMessage {
+                Label(message, systemImage: "checkmark.circle").lineLimit(3)
+            }
+        }
+        .font(.caption)
+        .foregroundStyle(.secondary)
+        .frame(maxWidth: .infinity, alignment: .leading)
+    }
+
+    // MARK: Detail
+
+    private var detail: some View {
+        ScrollView {
+            VStack(alignment: .leading, spacing: 14) {
+                pageHeader
+                if let report = model.lastReport { ResultPanel(report: report, model: model) }
+                if model.overview == nil, page != .disk, page != .history {
+                    HStack(spacing: 8) { ProgressView().controlSize(.small); Text("Looking at your Macs…").foregroundStyle(.secondary) }
+                        .frame(maxWidth: .infinity, minHeight: 120)
+                } else {
+                    pageContent
+                }
+            }
+            .environment(\.pageTitle, page.title)
+            .padding(.horizontal, 24).padding(.top, 8).padding(.bottom, 24)
+            .frame(maxWidth: 760, alignment: .leading)
+            .frame(maxWidth: .infinity)
+        }
+        .navigationTitle(page.title)
+        // macOS 13 can't put a SwiftUI toolbar in this window, so Apply sits in a bar along the bottom there.
+        .safeAreaInset(edge: .bottom) {
+            if #unavailable(macOS 14.0) {
+                HStack {
+                    Spacer()
+                    Button("Apply") {
+                        if model.canApply { model.apply() }
+                        if diskReady { confirmDiskTrash = true }
+                    }
+                    .buttonStyle(.borderedProminent).keyboardShortcut(.defaultAction)
+                    .disabled(!model.canApply && !diskReady)
+                }
+                .padding(12)
+                .background(.bar)
+            }
+        }
+    }
+
+    /// The page's own header, as System Settings opens each pane: a big tile, the title and a line.
+    private var pageHeader: some View {
+        VStack(spacing: 6) {
+            page.tile(size: 44).padding(.bottom, 2)
+            Text(page.title).font(.title2.weight(.bold))
+            Text(page.summary).font(.callout).foregroundStyle(.secondary).multilineTextAlignment(.center)
+        }
+        .padding(.vertical, 18).padding(.horizontal, 16)
+        .frame(maxWidth: .infinity)
+        .glassPanel()
+    }
+
+    @ViewBuilder private var pageContent: some View {
+        switch page {
+        case .dock:
+            if let plan = model.overview?.dockPlan ?? model.overview?.dockPreview {
+                DockPanel(plan: plan, model: model, matches: model.overview?.dockPlan == nil)
+                if !plan.missing.isEmpty { NotInstalledPanel(items: plan.missing, model: model) }
+            }
+            if let overview = model.overview, !overview.hasPendingChanges, !model.canApply, model.lastReport == nil { allMatch }
+        case .apps:
+            SharedSetupsPanel(model: model)
+            ToRemovePanel(model: model)
+            ExtrasRemovedPanel(model: model)
+            AppsPanel(kind: .apps, model: model)
+            AppsPanel(kind: .appStore, model: model)
+            AppsPanel(kind: .tools, model: model)
+            ThisMacPanel(kind: .apps, model: model)
+            ThisMacPanel(kind: .tools, model: model)
+            PackagesPanel(model: model)
+        case .creative:
+            ArtCraftPanel(model: model)
+            AdobePanel(model: model)
+        case .ai:
+            AIAppsPanel(model: model)
+            FilesPanel(area: .ai, model: model)
+        case .settings:
+            if let plan = model.overview?.settingsPlan { SettingsPanel(plan: plan, model: model) }
+            else if model.proEnabled { SettingsMatchPanel(model: model) }
+            if model.proEnabled { AppSettingsPanel(model: model) }
+        case .files:
+            FilesPanel(area: .config, model: model)
+            FilesPanel(area: .appData, model: model)
+            FilesPanel(area: .dev, model: model)
+        case .updates:
+            UpdatesPanel(model: model)
+        case .signIn:
+            LoginItemsPanel(model: model)
+            SignInPanel(model: model)
+        case .disk:
+            DiskPanel(model: model)
+        case .history:
+            HistoryPanel(model: model)
+        }
+    }
+
+    private var allMatch: some View {
+        VStack(spacing: 8) {
+            Image(systemName: "checkmark.circle").font(.system(size: 34, weight: .light)).foregroundStyle(.green)
+            Text("Your Macs match").font(.title3.weight(.semibold))
+            Text("Every Mac has the same Dock and apps.").foregroundStyle(.secondary)
+        }
+        .frame(maxWidth: .infinity, minHeight: 200)
+    }
+
+    // MARK: Toolbar
+
+    @ToolbarContentBuilder private var toolbar: some ToolbarContent {
+        // The page's title is in its header, so a flexible space pushes the actions to the trailing edge.
+        if #available(macOS 26.0, *) { ToolbarSpacer(.flexible) }
+        ToolbarItemGroup(placement: .automatic) {
+            Button { model.chooseSharedSetup() } label: { Label("Import", systemImage: "square.and.arrow.down") }
+                .help("Open a setup a friend shared with you (a .macsync file)")
+            Button { sharing = true } label: { Label("Share", systemImage: "square.and.arrow.up") }
+                .help("Share your setup with a friend")
+            if model.lastReport?.restorePoint != nil, model.overview?.lastRestorePoint != nil {
+                Button { model.undo() } label: { Label("Undo", systemImage: "arrow.uturn.backward") }
+                    .help("Put back what the last Apply changed")
+                    .disabled(model.isApplying)
+            }
+        }
+        // The one prominent action, on the trailing side (Apple: toolbars, Style).
+        ToolbarItem(placement: .automatic) {
+            Button("Apply") {
+                if model.canApply { model.apply() }
+                if diskReady { confirmDiskTrash = true }
+            }
+            .buttonStyle(.borderedProminent)
+            .keyboardShortcut(.defaultAction)
+            .disabled(!model.canApply && !diskReady)
+            .help(applyHelp)
+        }
+    }
+
+    private var diskBytes: Int64 { model.selectedDiskItems.reduce(Int64(0)) { $0 + $1.bytes } }
+    /// Ticked items in Free Up Space that Apply can move to the Trash.
+    private var diskReady: Bool { !model.selectedDiskItems.isEmpty && model.trashingDisk.isEmpty && !model.scanningDisk }
+    private var applyHelp: String {
+        var parts: [String] = []
+        if model.canApply { parts.append("Applies the changes on this Mac. A restore point is saved first.") }
+        if diskReady { parts.append("Moves \(DiskCleaner.format(diskBytes)) you ticked in Free Up Space to the Trash.") }
+        return parts.isEmpty ? "Nothing to apply on this Mac" : parts.joined(separator: " ")
+    }
+
+    /// The menu asked for a page: History or Free Up Space.
+    private func jump() {
+        if model.showHistory {
+            page = .history
+            UserDefaults.standard.set(true, forKey: "review.history.open")
+            model.showHistory = false
+        }
+        if model.showDisk {
+            page = .disk
+            UserDefaults.standard.set(true, forKey: "review.disk.open")
+            model.showDisk = false
+        }
     }
 }
 
 // MARK: - Panels
+
+private struct PageTitleKey: EnvironmentKey { static let defaultValue: String? = nil }
+extension EnvironmentValues {
+    /// The sync window page a panel is on, so a panel of the same name doesn't repeat its title.
+    var pageTitle: String? {
+        get { self[PageTitleKey.self] }
+        set { self[PageTitleKey.self] = newValue }
+    }
+}
 
 struct PanelHeader<Trailing: View>: View {
     let symbol: String
@@ -309,8 +411,23 @@ struct PanelHeader<Trailing: View>: View {
     /// When given, the header opens and closes its panel.
     var isExpanded: Binding<Bool>? = nil
     @ViewBuilder let trailing: Trailing
+    @Environment(\.pageTitle) private var pageTitle
 
     var body: some View {
+        if title == pageTitle {
+            // The page already says what this is: just the line and the controls.
+            HStack(alignment: .center, spacing: 12) {
+                if let subtitle { Text(subtitle).font(.callout).foregroundStyle(.secondary) }
+                Spacer(minLength: 8)
+                trailing
+            }
+            .onAppear { isExpanded?.wrappedValue = true }
+        } else {
+            full
+        }
+    }
+
+    private var full: some View {
         HStack(alignment: .center, spacing: 12) {
             if let isExpanded {
                 Button { withAnimation(.easeInOut(duration: 0.2)) { isExpanded.wrappedValue.toggle() } } label: {
@@ -364,7 +481,7 @@ private struct DockPanel: View {
             }
             if open { content }
         }
-        .padding(18)
+        .padding(16)
         .glassPanel()
         .opacity(model.applyDock ? 1 : 0.55)
     }
@@ -578,7 +695,7 @@ struct NotInstalledPanel: View {
                 }
             }
         }
-        .padding(18)
+        .padding(16)
         .glassPanel()
     }
 }
@@ -743,7 +860,7 @@ private struct ArtCraftPanel: View {
                 VStack(spacing: 2) { ForEach(apps) { row($0) } }
             }
         }
-        .padding(18)
+        .padding(16)
         .glassPanel()
         .onAppear { model.loadCraft() }
         .confirmationDialog("Install \(confirmInstall.count) ArtCraft app\(confirmInstall.count == 1 ? "" : "s") into \(model.craftFolder.path)?",
@@ -1009,7 +1126,7 @@ private struct ToRemovePanel: View {
                     }
                 }
             }
-            .padding(18)
+            .padding(16)
             .glassPanel()
             .confirmationDialog("Uninstall \(list.count) app\(list.count == 1 ? "" : "s") from this Mac?", isPresented: $confirmAll) {
                 Button("Uninstall All", role: .destructive) { model.uninstallHere(list) }
@@ -1073,7 +1190,7 @@ private struct ThisMacPanel: View {
                     }
                 }
             }
-            .padding(18)
+            .padding(16)
             .glassPanel()
             .confirmationDialog("Remove \(confirm?.displayName ?? "this app")?",
                                 isPresented: Binding(get: { confirm != nil }, set: { if !$0 { confirm = nil } })) {
@@ -1160,7 +1277,7 @@ private struct HistoryPanel: View {
                         .font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
                 }
             }
-            .padding(18)
+            .padding(16)
             .glassPanel()
             .confirmationDialog("Go back to before \(confirm?.createdAt.formatted(date: .abbreviated, time: .shortened) ?? "")?",
                                 isPresented: Binding(get: { confirm != nil }, set: { if !$0 { confirm = nil } })) {
@@ -1203,7 +1320,7 @@ private struct AppSettingsPanel: View {
                 VStack(spacing: 2) { ForEach(shown) { row($0) } }
             }
         }
-        .padding(18)
+        .padding(16)
         .glassPanel()
         .onAppear { load(); loaded = true }
         .onChange(of: model.overview?.appPrefDomains ?? []) { domains in
@@ -1315,7 +1432,7 @@ private struct AppsPanel: View {
                     }
                 }
             }
-            .padding(18)
+            .padding(16)
             .glassPanel()
         }
     }
@@ -1605,7 +1722,7 @@ private struct SettingsMatchPanel: View {
                 }
             }
         }
-        .padding(18)
+        .padding(16)
         .glassPanel()
         .onAppear { settings = model.currentSettings() }
     }
@@ -1648,7 +1765,7 @@ private struct SettingsPanel: View {
             .opacity(model.applySettings ? 1 : 0.55)
             }
         }
-        .padding(18)
+        .padding(16)
         .glassPanel()
     }
 }
@@ -1750,43 +1867,3 @@ extension ReviewView {
 #endif
 
 
-/// What a header chip narrows the window to.
-enum ReviewFilter: Equatable {
-    case apps, craft, dock, settings
-
-    var title: String {
-        switch self {
-        case .apps: return "Showing only apps to get"
-        case .craft: return "Showing only ArtCraft"
-        case .dock: return "Showing only the Dock"
-        case .settings: return "Showing only settings"
-        }
-    }
-
-    /// Opens the sections it shows, so nothing it counts is folded away.
-    func open() {
-        let keys: [String]
-        switch self {
-        case .apps: keys = ["review.apps.open", "review.appStore.open", "review.tools.open"]
-        case .craft: keys = ["review.artcraft.open"]
-        case .dock: keys = ["review.dock.open", "review.notInstalled.open"]
-        case .settings: keys = ["review.settings.open"]
-        }
-        for key in keys { UserDefaults.standard.set(true, forKey: key) }
-    }
-}
-
-private struct FilterBar: View {
-    let filter: ReviewFilter
-    let clear: () -> Void
-
-    var body: some View {
-        HStack {
-            Label(filter.title, systemImage: "line.3.horizontal.decrease.circle.fill").font(.callout.weight(.medium))
-            Spacer()
-            Button("Show Everything", action: clear).glassButton().controlSize(.small)
-        }
-        .padding(.horizontal, 14).padding(.vertical, 10)
-        .glassPanel()
-    }
-}
