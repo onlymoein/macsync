@@ -229,8 +229,12 @@ private struct DiskItemRow: View {
                 HStack(spacing: 6) {
                     Text(item.name).font(.callout.weight(.medium)).lineLimit(1).truncationMode(.middle)
                     if let app = model.diskWaitingApp(item) {
-                        Label("Moves when you quit \(app)", systemImage: "clock").font(.caption).foregroundStyle(.secondary)
+                        Label("Waits for \(app) to quit", systemImage: "clock").font(.caption).foregroundStyle(.secondary)
                             .help("\(app) is open, so this waits. MacSync moves it to the Trash as soon as you quit \(app).")
+                        Button("Quit \(app) and Move") { model.quitAndMove(item) }
+                            .buttonStyle(.link).font(.caption)
+                            .disabled(!model.quittingForDisk.isEmpty || !model.trashingDisk.isEmpty)
+                            .help("Quits \(app), moves this to the Trash, and opens \(app) again")
                     } else if item.safety == .review {
                         Text("Check first").font(.caption).foregroundStyle(Color.warning)
                             .help("Make sure you don't need it before you tick it")

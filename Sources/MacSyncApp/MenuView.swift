@@ -31,14 +31,11 @@ struct MenuView: View {
             MenuSection(title: "Storage") {
                 DiskMenuRow(model: model)
             }
-            Divider().padding(.top, 4)
+            // The line above the bottom row doubles as the progress bar while MacSync works.
+            ActivityBar(model: model).padding(.top, 4)
             toolbar
         }
         .frame(width: 340)
-        // What's running: a thin bar along the bottom edge, drawn over the menu so it takes no room.
-        // The menu's height never changes when work starts or stops (macOS doesn't always shrink
-        // the window back, which left empty glass); the header's line says what's happening.
-        .overlay(alignment: .bottom) { ActivityBar(model: model) }
         // The menu's window follows the content's height, so no empty glass is left above it.
         .fixedSize(horizontal: false, vertical: true)
         // macOS grows the menu's window but doesn't always shrink it back (the bar going away, a

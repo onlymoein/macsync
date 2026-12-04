@@ -32,18 +32,45 @@ extension AppModel {
     }
 
     func moveToTrash(_ items: [CleanupItem]) {
+        Task { await moveToTrashNow(items) }
+    }
+
+    /// Moves these to the Trash and returns once they're moved.
+    func moveToTrashNow(_ items: [CleanupItem]) async {
         let items = items.filter(\.removable)
-        // Not while the Trash is being emptied or simulators removed.
-        guard !items.isEmpty, !scanningDisk, !diskActionRunning else { return }
+        // Not while the Trash is being emptied or simulators removed, or while these are moving.
+        guard !items.isEmpty, !scanningDisk, !diskActionRunning, trashingDisk.isDisjoint(with: items.map(\.id)) else { return }
         trashingDisk.formUnion(items.map(\.id))
         let cleaner = engine.cleaner
-        Task {
-            _ = await Blocking { cleaner.moveToTrash(items) { message in
-                Task { @MainActor [weak self] in self?.diskProgress = message }
-            } }.value
-            trashingDisk.subtract(items.map(\.id))
+        _ = await Blocking { cleaner.moveToTrash(items) { message in
+            Task { @MainActor [weak self] in self?.diskProgress = message }
+        } }.value
+        trashingDisk.subtract(items.map(\.id))
+        diskProgress = nil
+        if let report = cleaner.lastReport() { show(report, resetSelection: false) }
+    }
+
+    /// Quits the app these wait for (Mail, Messages), the way you would, moves them, and opens the
+    /// app again. If it doesn't quit (a draft to save, say), nothing moves and it stays open.
+    func quitAndMove(_ item: CleanupItem) {
+        guard let waiting = cleanupReport?.lastResult?.waiting.first(where: { $0.id == item.id }), let id = waiting.bundleID,
+              !quittingForDisk.contains(id) else { return }
+        let items = (cleanupReport?.lastResult?.waiting ?? []).filter { $0.bundleID == id }
+        let apps = NSRunningApplication.runningApplications(withBundleIdentifier: id)
+        let url = apps.first?.bundleURL
+        quittingForDisk.insert(id)
+        diskProgress = "Quitting \(diskWaitingApp(item) ?? "the app")…"
+        apps.forEach { $0.terminate() }
+        Task { @MainActor in
+            // Up to 30 seconds: Mail may ask about a draft first.
+            for _ in 0..<60 where !NSRunningApplication.runningApplications(withBundleIdentifier: id).isEmpty {
+                try? await Task.sleep(nanoseconds: 500_000_000)
+            }
+            let quit = NSRunningApplication.runningApplications(withBundleIdentifier: id).isEmpty
+            if quit { await moveToTrashNow(items) }
             diskProgress = nil
-            if let report = cleaner.lastReport() { show(report, resetSelection: false) }
+            quittingForDisk.remove(id)
+            if quit, let url { _ = try? await NSWorkspace.shared.openApplication(at: url, configuration: NSWorkspace.OpenConfiguration()) }
         }
     }
 
@@ -58,7 +85,7 @@ extension AppModel {
     /// What waited for an app (Mail, Messages) moves to the Trash once that app quits.
     func moveWaitingDiskItems(quit bundleID: String) {
         let items = (cleanupReport?.lastResult?.waiting ?? []).filter { $0.bundleID == bundleID }
-        guard !items.isEmpty else { return }
+        guard !items.isEmpty, !quittingForDisk.contains(bundleID) else { return }
         Task { @MainActor [weak self] in
             // A moment later, so an app that's only restarting is left alone.
             try? await Task.sleep(nanoseconds: 5_000_000_000)

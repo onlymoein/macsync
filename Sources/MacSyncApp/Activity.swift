@@ -36,22 +36,35 @@ extension AppModel {
 /// never changes the menu's height.
 struct ActivityBar: View {
     @ObservedObject var model: AppModel
+    @State private var sweep = false
 
     var body: some View {
-        if model.isBusy {
-            Group {
-                if let job = model.activeWork {
-                    ProgressView(value: Double(min(job.done, job.total)), total: Double(max(job.total, 1)))
-                } else {
-                    ProgressView()
+        // Always 2pt tall, idle or busy, so the menu's height never changes when work starts or
+        // stops (macOS doesn't always shrink the window back). Idle, it's the divider.
+        GeometryReader { geo in
+            let width = geo.size.width
+            ZStack(alignment: .leading) {
+                Rectangle().fill(Color.primary.opacity(model.isBusy ? 0.1 : 0.12))
+                    .frame(height: model.isBusy ? 2 : 1)
+                if model.isBusy {
+                    if let job = model.activeWork {
+                        let part = CGFloat(min(job.done, job.total)) / CGFloat(max(job.total, 1))
+                        Capsule().fill(Color.accentColor).frame(width: max(6, width * part), height: 2)
+                            .animation(.easeInOut(duration: 0.3), value: part)
+                    } else {
+                        // No count to show: a short piece that sweeps across.
+                        Capsule().fill(Color.accentColor).frame(width: width * 0.3, height: 2)
+                            .offset(x: sweep ? width * 0.7 : 0)
+                            .onAppear { withAnimation(.easeInOut(duration: 1).repeatForever(autoreverses: true)) { sweep = true } }
+                            .onDisappear { sweep = false }
+                    }
                 }
             }
-            .progressViewStyle(.linear)
-            .controlSize(.mini)
-            .padding(.horizontal, 10).padding(.bottom, 3)
-            .transition(.opacity)
-            .accessibilityLabel(model.busyLine ?? "Working")
+            .frame(width: width, height: 2, alignment: .leading)
         }
+        .frame(height: 2)
+        .accessibilityElement()
+        .accessibilityLabel(model.isBusy ? (model.busyLine ?? "Working") : "")
     }
 }
 

@@ -100,6 +100,8 @@ final class AppModel: ObservableObject {
     @Published var diskActionFailures: [String] = []
     /// What was in the Trash when you pressed Empty Trash: only that is deleted.
     var trashWhenAsked: Set<String>?
+    /// Apps MacSync quit to move what waited for them; it opens them again once that's done.
+    @Published var quittingForDisk: Set<String> = []
     /// How old Mail and Messages attachments must be to go, per item. A month unless you pick.
     @Published var diskAges: [String: CleanupAge] = (UserDefaults.standard.dictionary(forKey: "disk.ages") as? [String: String] ?? [:])
         .compactMapValues(CleanupAge.init(rawValue:)) {
