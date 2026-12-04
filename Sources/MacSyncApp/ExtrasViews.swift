@@ -37,11 +37,43 @@ private struct RowIcon: View {
     let symbol: String
     var tint: Color = .accentColor
     var body: some View {
-        Image(systemName: symbol)
-            .font(.system(size: 13, weight: .semibold))
-            .foregroundStyle(tint)
-            .frame(width: 28, height: 28)
-            .background(tint.opacity(0.14), in: RoundedRectangle(cornerRadius: 7, style: .continuous))
+        SettingsTile(symbol: symbol, color: tint, size: 26)
+    }
+}
+
+/// The small arrow that opens a row, as Finder and System Settings use.
+private struct Disclosure: View {
+    let isOpen: Bool
+    let toggle: () -> Void
+    var body: some View {
+        Button(action: { withAnimation(.easeInOut(duration: 0.2)) { toggle() } }) {
+            Image(systemName: "chevron.right").font(.caption.weight(.bold)).foregroundStyle(.secondary)
+                .rotationEffect(.degrees(isOpen ? 90 : 0))
+                .frame(width: 14, height: 26).contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel(isOpen ? "Hide files" : "Show files")
+    }
+}
+
+/// Rows in one box with a line between each, as System Settings lists them.
+private struct RowsBox<Item, ID: Hashable, Row: View>: View {
+    let items: [Item]
+    let id: KeyPath<Item, ID>
+    @ViewBuilder let row: (Item) -> Row
+    init(_ items: [Item], id: KeyPath<Item, ID>, @ViewBuilder row: @escaping (Item) -> Row) {
+        self.items = items; self.id = id; self.row = row
+    }
+    var body: some View {
+        VStack(spacing: 0) {
+            ForEach(Array(items.enumerated()), id: \.offset) { index, item in
+                row(item)
+                    .padding(.horizontal, 12).padding(.vertical, 8)
+                    .overlay(alignment: .top) { if index > 0 { Divider().padding(.leading, 12) } }
+            }
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .insetGroup()
     }
 }
 
@@ -90,8 +122,8 @@ struct FilesPanel: View {
             VStack(alignment: .leading, spacing: 12) {
                 let on = changes.filter { !skipped.contains($0.token) }.count
                 PanelHeader(symbol: symbol, title: title,
-                            subtitle: changes.isEmpty ? "\(shared.filter { !$0.localOnly }.count) shared · the same on your Macs · \(about)"
-                                : "\(changes.count) from your other Macs · \(about)",
+                            subtitle: changes.isEmpty ? "\(shared.filter { !$0.localOnly }.count.formatted()) files the same on your Macs"
+                                : "\(changes.count.formatted()) from your other Macs",
                             isExpanded: $open) {
                     if !changes.isEmpty {
                         AllSwitch(onCount: on, total: changes.count) { model.setSkipped(tokens: changes.map(\.token), !$0) }
@@ -103,11 +135,13 @@ struct FilesPanel: View {
                     }
                 }
                 if open {
+                    Text(about).font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
                     if !changes.isEmpty {
                         // Many files from one place (a folder of skills) fold into one row.
                         let groups = Dictionary(grouping: changes, by: \.group).sorted { $0.key < $1.key }
-                        VStack(spacing: 2) {
-                            ForEach(groups, id: \.key) { group, items in
+                        RowsBox(groups, id: \.key) { entry in
+                            let (group, items) = (entry.key, entry.value)
+                            Group {
                                 if items.count <= 6 {
                                     ForEach(items) { change in changeRow(change) }
                                 } else {
@@ -136,7 +170,9 @@ struct FilesPanel: View {
         let on = items.filter { !skipped.contains($0.token) }.count
         let sources = Set(items.map(\.sourceMachine)).sorted().joined(separator: ", ")
         let waiting = items.filter(\.waiting).count
-        return HStack(spacing: 12) {
+        let key = "changes:" + group
+        return HStack(spacing: 10) {
+            Disclosure(isOpen: expanded.contains(key)) { if expanded.contains(key) { expanded.remove(key) } else { expanded.insert(key) } }
             RowIcon(symbol: items[0].symbol)
             VStack(alignment: .leading, spacing: 1) {
                 Text(group).font(.body.weight(.medium))
@@ -144,13 +180,9 @@ struct FilesPanel: View {
                     .font(.caption).foregroundStyle(.secondary).lineLimit(1)
             }
             Spacer()
-            Button(expanded.contains("changes:" + group) ? "Hide" : "Show") {
-                withAnimation { if expanded.contains("changes:" + group) { expanded.remove("changes:" + group) } else { expanded.insert("changes:" + group) } }
-            }
-            .buttonStyle(.link).font(.callout)
-            AllSwitch(onCount: on, total: items.count) { model.setSkipped(tokens: items.map(\.token), !$0) }
+            Toggle(group, isOn: Binding(get: { on == items.count }, set: { model.setSkipped(tokens: items.map(\.token), !$0) }))
+                .toggleStyle(.switch).labelsHidden().controlSize(.small)
         }
-        .padding(.horizontal, 8).padding(.vertical, 4)
     }
 
     private func changeRow(_ change: FileChange) -> some View {
@@ -191,53 +223,66 @@ struct FilesPanel: View {
             }
         }
         .opacity(on ? 1 : 0.5)
-        .padding(.horizontal, 8).padding(.vertical, 4)
     }
 
     private var keptList: some View {
-        VStack(alignment: .leading, spacing: 6) {
-            Label("Kept on this Mac because they hold a key, token or password", systemImage: "key.slash")
-                .font(.callout.weight(.semibold)).foregroundStyle(Color.warning)
-            ForEach(kept) { file in
-                HStack(alignment: .firstTextBaseline, spacing: 8) {
-                    Text(shortPath(file.path)).font(.caption.monospaced()).lineLimit(1).truncationMode(.middle)
-                    Text(file.reason).font(.caption).foregroundStyle(.secondary).lineLimit(1)
-                    Spacer()
-                    Button("Show") { NSWorkspace.shared.activateFileViewerSelecting([URL(fileURLWithPath: NSString(string: file.path).expandingTildeInPath)]) }
-                        .buttonStyle(.link).font(.caption)
+        VStack(alignment: .leading, spacing: 8) {
+            HStack(spacing: 8) {
+                SettingsTile(symbol: "key.fill", color: .orange, size: 20)
+                Text("Kept on this Mac").font(.headline)
+                Text("\(kept.count) with a key, token or password").font(.callout).foregroundStyle(.secondary)
+            }
+            .padding(.leading, 2)
+            RowsBox(kept, id: \.id) { file in
+                Group {
+                    let full = NSString(string: file.path).expandingTildeInPath
+                    HStack(spacing: 10) {
+                        VStack(alignment: .leading, spacing: 1) {
+                            Text((file.path as NSString).lastPathComponent).font(.body.weight(.medium)).lineLimit(1)
+                            Text(shortPath((file.path as NSString).deletingLastPathComponent) + " · " + file.reason)
+                                .font(.caption).foregroundStyle(.secondary).lineLimit(1).truncationMode(.middle)
+                        }
+                        .help(file.path)
+                        Spacer(minLength: 8)
+                        Button { NSWorkspace.shared.activateFileViewerSelecting([URL(fileURLWithPath: full)]) } label: {
+                            Image(systemName: "magnifyingglass")
+                        }
+                        .buttonStyle(.plain).foregroundStyle(.secondary).help("Show in Finder")
+                    }
                 }
             }
-            Text("To share the rest, move the secret into a file MacSync never copies (like ~/.zshrc.local or ~/.secrets) and load it from there.")
-                .font(.caption).foregroundStyle(.secondary)
+            Text("To share one, move the secret into a file MacSync never copies (like ~/.zshrc.local or ~/.secrets) and load it from there.")
+                .font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true).padding(.horizontal, 4)
         }
-        .padding(10)
-        .background(Color.orange.opacity(0.08), in: RoundedRectangle(cornerRadius: 10))
+        .padding(.top, 4)
     }
 
     private var sharedList: some View {
-        VStack(alignment: .leading, spacing: 4) {
-            Text("Shared from this Mac").font(.caption.weight(.semibold)).foregroundStyle(.secondary).textCase(.uppercase)
+        VStack(alignment: .leading, spacing: 8) {
+            Text("Shared from this Mac").font(.headline).padding(.leading, 2)
                 .padding(.top, changes.isEmpty && kept.isEmpty ? 0 : 6)
             let groups = Dictionary(grouping: shared, by: \.group).sorted { $0.key < $1.key }
-            ForEach(groups, id: \.key) { group, files in
-                VStack(alignment: .leading, spacing: 2) {
+            RowsBox(groups, id: \.key) { entry in
+            let (group, files) = (entry.key, entry.value)
+            Group {
+                let sent = files.filter { !$0.localOnly }.count
+                VStack(alignment: .leading, spacing: 4) {
                     HStack(spacing: 10) {
+                        Disclosure(isOpen: expanded.contains(group)) {
+                            if expanded.contains(group) { expanded.remove(group) } else { expanded.insert(group) }
+                        }
                         RowIcon(symbol: files[0].symbol)
-                        VStack(alignment: .leading, spacing: 0) {
+                        VStack(alignment: .leading, spacing: 1) {
                             Text(group).font(.body.weight(.medium))
-                            Text("\(files.filter { !$0.localOnly }.count) of \(files.count) file\(files.count == 1 ? "" : "s") sent to your other Macs")
+                            Text(sent == files.count ? "\(files.count.formatted()) file\(files.count == 1 ? "" : "s")"
+                                 : "\(sent.formatted()) of \(files.count.formatted()) files shared")
                                 .font(.caption).foregroundStyle(.secondary)
                         }
                         Spacer()
-                        Button(expanded.contains(group) ? "Hide" : "Show") {
-                            withAnimation { if expanded.contains(group) { expanded.remove(group) } else { expanded.insert(group) } }
-                        }
-                        .buttonStyle(.link).font(.callout)
-                        AllSwitch(onCount: files.filter { !$0.localOnly }.count, total: files.count) { on in
-                            model.setFilesLocalOnly(files.map(\.path), !on)
-                        }
+                        Toggle(group, isOn: Binding(get: { sent == files.count }, set: { model.setFilesLocalOnly(files.map(\.path), !$0) }))
+                            .toggleStyle(.switch).labelsHidden().controlSize(.small)
+                            .help(sent == files.count ? "Sent to your other Macs" : "Some kept to this Mac")
                     }
-                    .padding(.horizontal, 8).padding(.vertical, 3)
                     if expanded.contains(group) {
                         ForEach(files.prefix(40)) { file in
                             HStack(spacing: 8) {
@@ -251,13 +296,14 @@ struct FilesPanel: View {
                                     .help(file.localOnly ? "Kept to this Mac" : "Sent to your other Macs")
                             }
                             .opacity(file.localOnly ? 0.5 : 1)
-                            .padding(.leading, 46).padding(.trailing, 8)
+                            .padding(.leading, 60)
                         }
                         if files.count > 40 {
-                            Text("and \(files.count - 40) more").font(.caption).foregroundStyle(.secondary).padding(.leading, 46)
+                            Text("and \(files.count - 40) more").font(.caption).foregroundStyle(.secondary).padding(.leading, 60)
                         }
                     }
                 }
+            }
             }
         }
     }
@@ -554,7 +600,7 @@ struct UpdatesPanel: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
             let report = model.upgradeReport
-            PanelHeader(symbol: "mug.fill", title: "App and Homebrew updates",
+            PanelHeader(symbol: "mug.fill", title: "App Updates",
                         subtitle: model.upgrading ? (model.work["brew"]?.line ?? "Checking Homebrew for newer versions…")
                             : report.map { "\($0.summary) · checked \($0.ranAt.formatted(.relative(presentation: .named)))" }
                             ?? "Homebrew apps and tools, apps that update themselves (ChatGPT, Claude, Grok), App Store apps, npm and uv",

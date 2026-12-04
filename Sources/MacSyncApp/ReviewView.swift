@@ -78,7 +78,7 @@ enum ReviewPage: String, CaseIterable, Identifiable, Hashable {
         case .ai: return "AI"
         case .settings: return "Settings"
         case .files: return "Config Files"
-        case .updates: return "Updates"
+        case .updates: return "App Updates"
         case .signIn: return "Login and Sign-In"
         case .disk: return "Free Up Space"
         case .history: return "History"
@@ -135,7 +135,7 @@ enum ReviewPage: String, CaseIterable, Identifiable, Hashable {
         case .settings: return "Trackpad, keyboard, Finder and more, set the same on every Mac."
         case .files: return "Your shell, Git, editors and developer setup, on every Mac."
         case .signIn: return "Apps that open at login, and the ones to sign in to after a new install."
-        case .updates: return "Homebrew apps and tools, kept current on every Mac."
+        case .updates: return "Newer versions of your apps and tools, installed for you on every Mac."
         case .disk: return "What fills this Mac's disk, and what can go to the Trash."
         case .history: return "Every Apply, with the restore point saved before it."
         }
@@ -147,7 +147,7 @@ enum ReviewPage: String, CaseIterable, Identifiable, Hashable {
     }
 
     /// The sidebar's groups, as System Settings groups its panes. Preferences is the row above them.
-    static let groups: [[ReviewPage]] = [[.summary], [.dock, .apps, .creative, .ai], [.settings, .files, .signIn], [.updates, .disk, .history]]
+    static let groups: [[ReviewPage]] = [[.summary], [.dock, .apps, .creative, .ai], [.settings, .files, .signIn], [.updates], [.disk], [.history]]
 
     /// Words people might search for, besides the title and its line.
     var keywords: String {
@@ -162,7 +162,7 @@ enum ReviewPage: String, CaseIterable, Identifiable, Hashable {
         case .settings: return "trackpad keyboard finder mouse hot corners defaults app settings"
         case .files: return "zsh shell git ssh config dotfiles editor terminal xcode android studio"
         case .signIn: return "login items open at login sign in password"
-        case .updates: return "upgrade outdated brew macsync version"
+        case .updates: return "updates upgrade outdated brew homebrew newer version"
         case .disk: return "storage cleanup cache trash mail messages attachments system data space"
         case .history: return "undo restore point changes"
         }
