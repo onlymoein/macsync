@@ -113,8 +113,7 @@ struct AdobePanel: View {
                         .padding(.horizontal, 8).padding(.vertical, 3)
                     }
                     if !model.adobeHasUpdater {
-                        Label("On a personal plan, Creative Cloud installs Adobe's updates; Adobe doesn't let other apps do it. Its Auto-update setting keeps every app current.",
-                              systemImage: "info.circle")
+                        Text("On a personal plan, Creative Cloud installs Adobe's updates; Adobe doesn't let other apps do it. Its Auto-update setting keeps every app current.")
                             .font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
                     }
                 }

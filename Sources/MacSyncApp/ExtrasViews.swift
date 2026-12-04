@@ -571,10 +571,9 @@ struct UpdatesPanel: View {
                     .glassButton().controlSize(.small).disabled(model.upgrading)
             }
             if open {
-                Label(model.autoUpgrade
+                Text(model.autoUpgrade
                       ? "Checks when MacSync opens and every six hours, and installs every new version. Apps you have open update when you quit them."
-                      : "Checks when MacSync opens and every six hours, and lists new versions here for you to update.",
-                      systemImage: model.autoUpgrade ? "checkmark.circle" : "list.bullet")
+                      : "Checks when MacSync opens and every six hours, and lists new versions here for you to update.")
                     .font(.caption).foregroundStyle(.secondary)
             }
             if open, let report {

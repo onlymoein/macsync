@@ -64,13 +64,14 @@ private struct Backdrop: View {
 
 /// A page of the sync window, listed in its sidebar like System Settings' panes.
 enum ReviewPage: String, CaseIterable, Identifiable, Hashable {
-    case summary, preferences, dock, apps, creative, ai, settings, files, updates, signIn, disk, history
+    case summary, preferences, macs, dock, apps, creative, ai, settings, files, updates, signIn, disk, history
     var id: String { rawValue }
 
     var title: String {
         switch self {
         case .summary: return "Summary"
         case .preferences: return "MacSync Preferences"
+        case .macs: return "Your Macs"
         case .dock: return "Dock"
         case .apps: return "Apps"
         case .creative: return "Creative Apps"
@@ -86,18 +87,19 @@ enum ReviewPage: String, CaseIterable, Identifiable, Hashable {
 
     var symbol: String {
         switch self {
-        case .summary: return "sparkles.rectangle.stack.fill"
+        case .summary: return "house.fill"
         case .preferences: return "slider.horizontal.3"
-        case .dock: return "dock.rectangle"
+        case .macs: return "desktopcomputer"
+        case .dock: return "menubar.dock.rectangle"
         case .apps: return "square.grid.2x2.fill"
         case .creative: return "paintbrush.pointed.fill"
         case .ai: return "sparkles"
         case .settings: return "gearshape.fill"
         case .files: return "doc.text.fill"
-        case .updates: return "arrow.down"
+        case .updates: return "arrow.down.to.line"
         case .signIn: return "person.fill"
         case .disk: return "internaldrive.fill"
-        case .history: return "clock.arrow.circlepath"
+        case .history: return "clock.fill"
         }
     }
 
@@ -106,6 +108,7 @@ enum ReviewPage: String, CaseIterable, Identifiable, Hashable {
         switch self {
         case .summary: return .purple
         case .preferences: return .gray
+        case .macs: return .blue
         case .dock: return .blue
         case .apps: return .indigo
         case .creative: return .pink
@@ -124,6 +127,7 @@ enum ReviewPage: String, CaseIterable, Identifiable, Hashable {
         switch self {
         case .summary: return "What's waiting on this Mac, and one click to sync it all."
         case .preferences: return "How and when MacSync syncs and updates."
+        case .macs: return "The Macs that keep the same setup, and how each one is doing."
         case .dock: return "The same apps, in the same order, in every Mac's Dock."
         case .apps: return "Apps and tools your other Macs have, and ones you removed from all of them."
         case .creative: return "ArtCraft and Adobe apps, installed and kept current on every Mac."
@@ -139,11 +143,7 @@ enum ReviewPage: String, CaseIterable, Identifiable, Hashable {
 
     /// The coloured tile: a white symbol on the page's colour.
     func tile(size: CGFloat) -> some View {
-        Image(systemName: symbol)
-            .font(.system(size: size * 0.55, weight: .semibold))
-            .foregroundStyle(.white)
-            .frame(width: size, height: size)
-            .background(color.gradient, in: RoundedRectangle(cornerRadius: size * 0.24, style: .continuous))
+        SettingsTile(symbol: symbol, color: color, size: size)
     }
 
     /// The sidebar's groups, as System Settings groups its panes. Preferences is the row above them.
@@ -153,6 +153,7 @@ enum ReviewPage: String, CaseIterable, Identifiable, Hashable {
     var keywords: String {
         switch self {
         case .summary: return "overview status sync everything ai apple intelligence"
+        case .macs: return "macs computers devices machines family other add laptop macbook"
         case .preferences: return "preferences automatic login updates beta stable channel coffee welcome import"
         case .dock: return "dock icons order layout"
         case .apps: return "homebrew app store install tools cask formula remove"
@@ -210,6 +211,10 @@ struct ReviewView: View {
             if search.isEmpty || ReviewPage.preferences.matches(search) {
                 PreferencesRow().tag(ReviewPage.preferences)
             }
+            // Like Family under the Apple Account: the other Macs, one row.
+            if search.isEmpty || ReviewPage.macs.matches(search) {
+                MacsRow(machines: model.overview?.machines ?? []).tag(ReviewPage.macs)
+            }
             ForEach(Array(ReviewPage.groups.enumerated()), id: \.offset) { _, all in
                 let group = search.isEmpty ? all : all.filter { $0.matches(search) }
                 if !group.isEmpty { Section {
@@ -265,7 +270,7 @@ struct ReviewView: View {
             } else if let error = model.actionError ?? model.errorMessage {
                 Label(error, systemImage: "exclamationmark.triangle.fill").foregroundStyle(Color.warning).lineLimit(3)
             } else if let message = model.undoMessage {
-                Label(message, systemImage: "checkmark.circle").lineLimit(3)
+                Text(message).lineLimit(3)
             }
         }
         .font(.caption)
@@ -329,6 +334,8 @@ struct ReviewView: View {
             SummaryPage(model: model, page: $page)
         case .preferences:
             PreferencesPage(model: model)
+        case .macs:
+            MacsPage(model: model)
         case .dock:
             if let plan = model.overview?.dockPlan ?? model.overview?.dockPreview {
                 DockPanel(plan: plan, model: model, matches: model.overview?.dockPlan == nil)
@@ -495,12 +502,12 @@ struct PanelHeader<Trailing: View>: View {
 
     private var label: some View {
         HStack(alignment: .center, spacing: 12) {
-            Group {
-                if let mark { Image(nsImage: mark).renderingMode(.template).resizable().interpolation(.high).scaledToFit().padding(2) }
-                else { Image(systemName: symbol).font(.system(size: 14)) }
+            if let mark {
+                Image(nsImage: mark).renderingMode(.template).resizable().interpolation(.high).scaledToFit()
+                    .foregroundStyle(.white).padding(5)
+                    .frame(width: 26, height: 26)
+                    .background(Color.blue.gradient, in: RoundedRectangle(cornerRadius: 6, style: .continuous))
             }
-                .foregroundStyle(.secondary)
-                .frame(width: 20, height: 20)
             VStack(alignment: .leading, spacing: 1) {
                 Text(title).font(.headline)
                 if let subtitle { Text(subtitle).font(.subheadline).foregroundStyle(.secondary).multilineTextAlignment(.leading) }
@@ -895,11 +902,23 @@ private struct ArtCraftPanel: View {
             if open && !apps.isEmpty {
                 Text("From ArtCraft's own downloads, checked against their published checksums. ArtCraft Launcher installs first; it knows about the others and keeps them updated.")
                     .font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
-                HStack(spacing: 6) {
-                    Image(systemName: "folder").foregroundStyle(.secondary)
-                    Text("Installs into \(model.craftFolder.path)").font(.caption).foregroundStyle(.secondary).lineLimit(1).truncationMode(.middle)
-                    Button("Change…") { model.chooseCraftFolder() }.buttonStyle(.link).font(.caption)
+                // Where the apps go, as its own row: a setting worth seeing before Install All.
+                HStack(spacing: 12) {
+                    Image(nsImage: NSWorkspace.shared.icon(forFile: model.craftFolder.path))
+                        .resizable().frame(width: 32, height: 32)
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text("Install Location").font(.callout.weight(.medium))
+                        Text(model.craftFolder.path).font(.caption).foregroundStyle(.secondary)
+                            .lineLimit(1).truncationMode(.middle).help(model.craftFolder.path)
+                    }
+                    Spacer(minLength: 8)
+                    Button("Show in Finder") { NSWorkspace.shared.activateFileViewerSelecting([model.craftFolder]) }
+                        .controlSize(.small)
+                        .disabled(!FileManager.default.fileExists(atPath: model.craftFolder.path))
+                    Button("Change…") { model.chooseCraftFolder() }.controlSize(.small)
                 }
+                .padding(.horizontal, 12).padding(.vertical, 10)
+                .insetGroup()
                 VStack(spacing: 2) { ForEach(apps) { row($0) } }
             }
         }
@@ -1470,7 +1489,7 @@ private struct AppsPanel: View {
                         }
                     }
                     if model.overview?.brewAvailable == false, list.contains(where: { $0.app.source == .cask || $0.app.source == .formula }) {
-                        Label("Homebrew isn't on this Mac yet, so Homebrew apps can't be installed. Get it at brew.sh.", systemImage: "info.circle")
+                        Text("Homebrew isn't on this Mac yet, so Homebrew apps can't be installed. Get it at brew.sh.")
                             .font(.callout).foregroundStyle(.secondary)
                     }
                 }
@@ -1684,8 +1703,7 @@ private struct ResultPanel: View {
             }
             if !waiting.isEmpty {
                 // Not a failure: these join the Dock by themselves once they're on this Mac.
-                Label("\(waiting.map(\.label).joined(separator: ", ")) \(waiting.count == 1 ? "joins" : "join") this Dock once installed. Get \(waiting.count == 1 ? "it" : "them") under Dock apps to install, or switch \(waiting.count == 1 ? "it" : "them") off there.",
-                      systemImage: "info.circle")
+                Text("\(waiting.map(\.label).joined(separator: ", ")) \(waiting.count == 1 ? "joins" : "join") this Dock once installed. Get \(waiting.count == 1 ? "it" : "them") under Dock apps to install, or switch \(waiting.count == 1 ? "it" : "them") off there.")
                     .font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
             }
         }
@@ -1721,95 +1739,147 @@ private struct ResultPanel: View {
     }
 }
 
+/// A coloured square with a white symbol, the same size glyph in every one, as System Settings draws its panes.
+struct SettingsTile: View {
+    let symbol: String
+    let color: Color
+    let size: CGFloat
+    var body: some View {
+        Image(systemName: symbol)
+            .resizable().scaledToFit()
+            .fontWeight(.semibold)
+            .foregroundStyle(.white)
+            .padding(size * 0.2)
+            .frame(width: size, height: size)
+            .background(color.gradient, in: RoundedRectangle(cornerRadius: size * 0.24, style: .continuous))
+    }
+}
+
+/// The settings page's groups in System Settings' order, each with its tile.
+private enum SettingsGroups {
+    static let order = ["Appearance", "Dock", "Finder", "Hot corners", "Keyboard", "Trackpad and mouse", "Trackpad gestures", "Screenshots"]
+    static func tile(_ category: String) -> SettingsTile {
+        let (symbol, color): (String, Color) = switch category {
+        case "Appearance": ("circle.lefthalf.filled", .gray)
+        case "Dock": ("menubar.dock.rectangle", .blue)
+        case "Finder": ("folder.fill", .blue)
+        case "Hot corners": ("rectangle.inset.topleft.filled", .indigo)
+        case "Keyboard": ("keyboard.fill", .gray)
+        case "Trackpad and mouse", "Trackpad gestures": ("rectangle.and.hand.point.up.left.fill", .gray)
+        case "Screenshots": ("camera.viewfinder", .purple)
+        default: ("gearshape.fill", .gray)
+        }
+        return SettingsTile(symbol: symbol, color: color, size: 22)
+    }
+    static func sorted(_ changes: [SettingsChange]) -> [(String, [SettingsChange])] {
+        Dictionary(grouping: changes, by: \.category).sorted { a, b in
+            (order.firstIndex(of: a.key) ?? order.count, a.key) < (order.firstIndex(of: b.key) ?? order.count, b.key)
+        }
+    }
+}
+
+/// One group of settings: its name and tile above, then a box of rows with lines between.
+private struct SettingsGroupBox<Row: View>: View {
+    let category: String
+    let items: [SettingsChange]
+    @ViewBuilder let row: (SettingsChange) -> Row
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            HStack(spacing: 8) {
+                SettingsGroups.tile(category)
+                Text(category).font(.headline)
+            }
+            .padding(.leading, 2)
+            VStack(spacing: 0) {
+                ForEach(Array(items.enumerated()), id: \.element.id) { index, item in
+                    row(item)
+                        .font(.body)
+                        .padding(.horizontal, 14).padding(.vertical, 8)
+                        .frame(minHeight: 36)
+                        .overlay(alignment: .top) { if index > 0 { Divider().padding(.leading, 14) } }
+                }
+            }
+            .glassPanel()
+        }
+    }
+}
+
 /// The settings that match on every Mac, with their values here, when nothing needs applying.
 private struct SettingsMatchPanel: View {
     @ObservedObject var model: AppModel
-    @AppStorage("review.settings.open") private var open = false
     @State private var settings: [SettingsChange] = []
 
-    private var grouped: [(String, [SettingsChange])] {
-        Dictionary(grouping: settings, by: \.category).sorted { $0.key < $1.key }
-    }
-
     var body: some View {
-        VStack(alignment: .leading, spacing: 12) {
-            let synced = settings.filter { !model.excludedSettingsChosen.contains($0.id) }.count
-            PanelHeader(symbol: "gearshape.fill", title: "Settings",
-                        subtitle: model.pendingExcludedSettings != nil ? "Changed · press Apply to save"
-                            : "\(synced) of \(settings.count) kept the same on your Macs · trackpad, keyboard, Finder, Dock and screenshots",
-                        isExpanded: $open) {
-                AllSwitch(onCount: synced, total: settings.count) { on in model.setSettingSynced(settings.map(\.id), on) }
+        let synced = settings.filter { !model.excludedSettingsChosen.contains($0.id) }.count
+        VStack(alignment: .leading, spacing: 22) {
+            VStack(alignment: .leading, spacing: 6) {
+                HStack(spacing: 12) {
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text("Keep settings the same on every Mac").font(.headline)
+                        Text(model.pendingExcludedSettings != nil ? "Changed. Press Apply to save."
+                             : "\(synced) of \(settings.count) kept the same on your Macs")
+                            .font(.callout).foregroundStyle(.secondary)
+                    }
+                    Spacer(minLength: 8)
+                    AllSwitch(onCount: synced, total: settings.count) { on in model.setSettingSynced(settings.map(\.id), on) }
+                }
+                .padding(14)
+                .glassPanel()
+                Text("Switch one off to keep it to this Mac, then press Apply. Change a setting in System Settings on any Mac and the others offer it here.")
+                    .font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+                    .padding(.horizontal, 4)
             }
-            if open {
-                Text("Switch off a setting to keep it to this Mac, then press Apply. Change a setting in System Settings on any Mac and the others offer it here.")
-                    .font(.caption).foregroundStyle(.secondary)
-                VStack(alignment: .leading, spacing: 10) {
-                    ForEach(grouped, id: \.0) { category, items in
-                        VStack(alignment: .leading, spacing: 4) {
-                            Text(category).font(.caption.weight(.semibold)).foregroundStyle(.secondary).textCase(.uppercase)
-                            ForEach(items) { item in
-                                let on = !model.excludedSettingsChosen.contains(item.id)
-                                HStack {
-                                    Text(item.label)
-                                    Spacer(minLength: 8)
-                                    Text(SettingsCatalog.describe(item.id, item.to)).foregroundStyle(.secondary).lineLimit(1)
-                                    Toggle("", isOn: Binding(get: { on }, set: { model.setSettingSynced([item.id], $0) }))
-                                        .toggleStyle(.switch).labelsHidden().controlSize(.mini)
-                                        .help(on ? "Kept the same on all your Macs" : "Only on this Mac")
-                                }
-                                .font(.callout)
-                                .opacity(on ? 1 : 0.5)
-                            }
-                        }
+            ForEach(SettingsGroups.sorted(settings), id: \.0) { category, items in
+                SettingsGroupBox(category: category, items: items) { item in
+                    let on = !model.excludedSettingsChosen.contains(item.id)
+                    HStack(spacing: 10) {
+                        Text(item.label).foregroundStyle(on ? .primary : .secondary)
+                        Spacer(minLength: 8)
+                        Text(on ? SettingsCatalog.describe(item.id, item.to) : "This Mac only")
+                            .foregroundStyle(.secondary).lineLimit(1)
+                        Toggle(item.label, isOn: Binding(get: { on }, set: { model.setSettingSynced([item.id], $0) }))
+                            .toggleStyle(.switch).labelsHidden().controlSize(.small)
+                            .help(on ? "Kept the same on all your Macs" : "Only on this Mac")
                     }
                 }
             }
         }
-        .padding(16)
-        .glassPanel()
         .onAppear { settings = model.currentSettings() }
     }
 }
 
+/// Settings another Mac changed, waiting for Apply.
 private struct SettingsPanel: View {
     let plan: SettingsPlan
     @ObservedObject var model: AppModel
-    @AppStorage("review.settings.open") private var open = false
-
-    private var grouped: [(String, [SettingsChange])] {
-        Dictionary(grouping: plan.changes, by: \.category).sorted { $0.key < $1.key }
-    }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 12) {
-            PanelHeader(symbol: "gearshape.fill", title: "Settings",
-                        subtitle: "\(plan.changes.count) from \(plan.sourceMachine)" + (plan.needsLogout ? " · some need a log out" : ""),
-                        isExpanded: $open) {
+        VStack(alignment: .leading, spacing: 22) {
+            HStack(spacing: 12) {
+                VStack(alignment: .leading, spacing: 2) {
+                    Text("\(plan.changes.count) setting\(plan.changes.count == 1 ? "" : "s") from \(plan.sourceMachine)").font(.headline)
+                    Text(plan.needsLogout ? "Press Apply to use them here. Some take effect after you log out." : "Press Apply to use them here.")
+                        .font(.callout).foregroundStyle(.secondary)
+                }
+                Spacer(minLength: 8)
                 Toggle("Update settings", isOn: $model.applySettings).toggleStyle(.switch).labelsHidden()
             }
-            if open {
-            VStack(alignment: .leading, spacing: 10) {
-                ForEach(grouped, id: \.0) { category, changes in
-                    VStack(alignment: .leading, spacing: 4) {
-                        Text(category).font(.caption.weight(.semibold)).foregroundStyle(.secondary).textCase(.uppercase)
-                        ForEach(changes) { change in
-                            HStack(spacing: 6) {
-                                Text(change.label)
-                                Spacer(minLength: 8)
-                                Text(SettingsCatalog.describe(change.id, change.from)).foregroundStyle(.secondary).lineLimit(1)
-                                Image(systemName: "arrow.right").font(.caption2).foregroundStyle(.tertiary)
-                                Text(SettingsCatalog.describe(change.id, change.to)).lineLimit(1)
-                            }
-                            .font(.callout)
-                        }
+            .padding(14)
+            .glassPanel()
+            ForEach(SettingsGroups.sorted(plan.changes), id: \.0) { category, changes in
+                SettingsGroupBox(category: category, items: changes) { change in
+                    HStack(spacing: 8) {
+                        Text(change.label)
+                        Spacer(minLength: 8)
+                        Text(SettingsCatalog.describe(change.id, change.from)).foregroundStyle(.secondary).lineLimit(1)
+                        Image(systemName: "arrow.right").font(.caption).foregroundStyle(.tertiary)
+                        Text(SettingsCatalog.describe(change.id, change.to)).lineLimit(1)
                     }
                 }
             }
             .opacity(model.applySettings ? 1 : 0.55)
-            }
         }
-        .padding(16)
-        .glassPanel()
     }
 }
 

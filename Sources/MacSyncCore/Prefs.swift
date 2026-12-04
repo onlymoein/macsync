@@ -178,7 +178,9 @@ public enum SettingsCatalog {
 
     /// A value as people know it: "Mission Control" rather than 2.
     public static func describe(_ id: String, _ value: PrefValue?) -> String {
-        guard let value else { return "default" }
+        guard let value else { return "Default" }
+        if case .bool(let on) = value { return on ? "On" : "Off" }
+        if case .string(let text) = value, let name = names[id]?[text] { return name }
         if id.contains("|wvous-"), id.hasSuffix("-corner"), case .int(let n) = value {
             let names = [0: "nothing", 1: "nothing", 2: "Mission Control", 3: "App windows", 4: "Desktop", 5: "Start screen saver",
                          6: "Disable screen saver", 10: "Put display to sleep", 11: "Launchpad", 12: "Notification Center",
@@ -205,6 +207,16 @@ public enum SettingsCatalog {
         }
         return value.display
     }
+
+    /// What macOS stores, in the words System Settings uses.
+    static let names: [String: [String: String]] = [
+        "com.apple.finder|FXPreferredViewStyle": ["Nlsv": "List", "icnv": "Icons", "clmv": "Columns", "Flwv": "Gallery", "glyv": "Gallery"],
+        "com.apple.finder|FXDefaultSearchScope": ["SCcf": "Current folder", "SCsp": "Previous search", "SCev": "This Mac"],
+        "com.apple.dock|mineffect": ["genie": "Genie", "scale": "Scale", "suck": "Suck"],
+        "NSGlobalDomain|AppleInterfaceStyle": ["Dark": "On"],
+        "NSGlobalDomain|AppleShowScrollBars": ["Automatic": "Automatically", "WhenScrolling": "When scrolling", "Always": "Always"],
+        "com.apple.screencapture|type": ["png": "PNG", "jpg": "JPEG", "heic": "HEIC", "pdf": "PDF", "tiff": "TIFF"],
+    ]
 
     public static func definition(for id: String) -> SettingDefinition? { all.first { $0.id == id } }
 }

@@ -243,13 +243,21 @@ struct MachineRow: View {
         return machine.dockMatchesSource ? ("In sync", .green) : ("Behind", Color.warning)
     }
 
-    private var symbol: String {
-        let name = machine.name.lowercased()
+    private var symbol: String { machine.symbol }
+}
+
+extension MachineSummary {
+    /// The Mac's shape, guessed from its name.
+    var symbol: String {
+        let name = name.lowercased()
         if name.contains("book") || name.contains("air") { return "laptopcomputer" }
         if name.contains("studio") { return "macstudio" }
         if name.contains("pro") { return "macpro.gen3" }
         return "desktopcomputer"
     }
+}
+
+extension MachineRow {
 
     var body: some View {
         HStack(spacing: 10) {

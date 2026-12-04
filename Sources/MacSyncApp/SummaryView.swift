@@ -257,3 +257,103 @@ private struct SwitchRow: View {
         }
     }
 }
+
+/// Under the preferences, as Family sits under the Apple Account: the Macs, as overlapping circles.
+struct MacsRow: View {
+    let machines: [MachineSummary]
+
+    var body: some View {
+        HStack(spacing: 8) {
+            HStack(spacing: -7) {
+                ForEach(Array(machines.prefix(3).enumerated()), id: \.element.id) { index, mac in
+                    Image(systemName: mac.symbol)
+                        .resizable().scaledToFit().padding(4)
+                        .foregroundStyle(.white)
+                        .frame(width: 20, height: 20)
+                        .background(Circle().fill(Color.blue.gradient))
+                        .overlay(Circle().stroke(Color(nsColor: .windowBackgroundColor), lineWidth: 1.5))
+                        .zIndex(Double(3 - index))
+                }
+                if machines.isEmpty {
+                    Image(systemName: "desktopcomputer").resizable().scaledToFit().padding(4).foregroundStyle(.white)
+                        .frame(width: 20, height: 20).background(Circle().fill(Color.blue.gradient))
+                }
+            }
+            Text("Your Macs")
+            Spacer(minLength: 0)
+            if machines.count > 1 { Text("\(machines.count)").foregroundStyle(.secondary) }
+        }
+    }
+}
+
+/// Every Mac that syncs: what it runs, when it last saved, and whether it's caught up.
+struct MacsPage: View {
+    @ObservedObject var model: AppModel
+
+    var body: some View {
+        let machines = (model.overview?.machines ?? []).sorted { ($0.isThisMac ? 0 : 1, $0.name) < ($1.isThisMac ? 0 : 1, $1.name) }
+        VStack(alignment: .leading, spacing: 22) {
+            VStack(spacing: 0) {
+                ForEach(Array(machines.enumerated()), id: \.element.id) { index, mac in
+                    row(mac)
+                        .padding(.horizontal, 14).padding(.vertical, 10)
+                        .overlay(alignment: .top) { if index > 0 { Divider().padding(.leading, 60) } }
+                }
+                if machines.isEmpty {
+                    Text("No Macs saved yet. Press Sync Now to save this one.").foregroundStyle(.secondary)
+                        .frame(maxWidth: .infinity, alignment: .leading).padding(14)
+                }
+            }
+            .glassPanel()
+
+            VStack(alignment: .leading, spacing: 8) {
+                Text("Add a Mac").font(.headline).padding(.leading, 2)
+                HStack(spacing: 12) {
+                    Text("Install MacSync on another Mac and choose the same sync folder. It joins this list after its first sync.")
+                        .foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+                    Spacer(minLength: 8)
+                    Button("Welcome and Install…") { OnboardingWindow.shared.show(model: model) }
+                }
+                .padding(14)
+                .glassPanel()
+            }
+        }
+    }
+
+    private func row(_ mac: MachineSummary) -> some View {
+        HStack(spacing: 12) {
+            SettingsTile(symbol: mac.symbol, color: mac.isThisMac ? .blue : .gray, size: 34)
+            VStack(alignment: .leading, spacing: 2) {
+                HStack(spacing: 6) {
+                    Text(mac.name).font(.body.weight(.medium)).lineLimit(1)
+                    if mac.isThisMac {
+                        Text("This Mac").font(.caption2.weight(.medium)).foregroundStyle(.secondary)
+                            .padding(.horizontal, 5).padding(.vertical, 1)
+                            .background(Capsule().fill(Color.primary.opacity(0.08)))
+                    }
+                }
+                Text(details(mac)).font(.caption).foregroundStyle(.secondary).lineLimit(1)
+                if mac.isOutdated {
+                    Text("Has MacSync \(mac.appVersion). Update it on that Mac to get the newest features.")
+                        .font(.caption).foregroundStyle(Color.warning)
+                }
+            }
+            Spacer(minLength: 8)
+            let state = state(mac)
+            Text(state.0).font(.callout).foregroundStyle(state.1)
+        }
+    }
+
+    private func details(_ mac: MachineSummary) -> String {
+        var parts = ["Saved " + mac.savedAt.formatted(.relative(presentation: .named))]
+        if !mac.osVersion.isEmpty { parts.append("macOS " + mac.osVersion.replacingOccurrences(of: "macOS ", with: "")) }
+        if !mac.appVersion.isEmpty { parts.append("MacSync " + mac.appVersion) }
+        parts.append("\(mac.appCount) apps")
+        return parts.joined(separator: " · ")
+    }
+
+    private func state(_ mac: MachineSummary) -> (String, Color) {
+        if mac.isLayoutSource { return ("Newest", .secondary) }
+        return mac.dockMatchesSource ? ("In sync", .green) : ("Behind", Color.warning)
+    }
+}

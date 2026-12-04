@@ -158,7 +158,9 @@ final class ExtrasTests: XCTestCase {
     func testHotCornersReadAsNames() {
         XCTAssertEqual(SettingsCatalog.describe("com.apple.dock|wvous-tl-corner", .int(2)), "Mission Control")
         XCTAssertEqual(SettingsCatalog.describe("com.apple.dock|wvous-tl-modifier", .int(1_048_576)), "⌘")
-        XCTAssertEqual(SettingsCatalog.describe("x|y", nil), "default")
+        XCTAssertEqual(SettingsCatalog.describe("x|y", nil), "Default")
+        XCTAssertEqual(SettingsCatalog.describe("com.apple.finder|FXPreferredViewStyle", .string("Nlsv")), "List")
+        XCTAssertEqual(SettingsCatalog.describe("x|y", .bool(true)), "On")
     }
 
     func testPkgAppsMatchTheirCaskByBundleID() throws {
