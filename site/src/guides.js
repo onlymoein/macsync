@@ -27,7 +27,7 @@ export const guides = [
     answer: "Install MacSync on each Mac. It lists the apps your other Macs have and this one doesn't, and installs them: Homebrew apps in one click, App Store apps from their page, and others from their developer.",
     body: [
       ["Step by step", ["Install MacSync on each Mac, with iCloud Drive on.", "Open the sync window and look at Apps on your other Macs.", "Press Get on one app, or Get All.", "Switch off any app a Mac doesn't need; MacSync remembers."]],
-      ["Where the apps come from", "Never from your other Mac. Homebrew installs its own, the App Store its own, and the rest are downloaded from where their developer publishes them and checked against their checksum or signature."],
+      ["Where the apps come from", "Never from your other Mac. Homebrew installs its own (from other people's taps too), the App Store its own, and the rest are downloaded from where their developer publishes them and checked against their checksum or signature."],
       ["Keeping them up to date", "MacSync updates Homebrew apps and tools, npm and uv packages, and apps that update themselves. An app you have open is updated after you quit it."],
       ["Removing an app everywhere", "Remove from All Macs uninstalls it here, and each other Mac asks before removing its own copy."],
     ] },

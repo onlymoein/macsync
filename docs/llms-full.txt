@@ -208,7 +208,7 @@ Install MacSync on each Mac. It lists the apps your other Macs have and this one
 
 ### Where the apps come from
 
-Never from your other Mac. Homebrew installs its own, the App Store its own, and the rest are downloaded from where their developer publishes them and checked against their checksum or signature.
+Never from your other Mac. Homebrew installs its own (from other people's taps too), the App Store its own, and the rest are downloaded from where their developer publishes them and checked against their checksum or signature.
 
 ### Keeping them up to date
 

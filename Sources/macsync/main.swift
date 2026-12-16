@@ -93,6 +93,11 @@ do {
             tokens = Set(arguments[index + 1].split(separator: ",").map(String.init))
         }
         let known = Dictionary(uniqueKeysWithValues: overview.missingApps.map { ($0.app.token, $0.app) })
+        // cask:plume also means alixrezax/tap/plume, when only one app goes by that name.
+        tokens = Set(tokens.map { token in
+            let matches = overview.missingApps.map(\.app).filter { $0.source == .cask && "cask:" + $0.shortName == token }
+            return known[token] == nil && matches.count == 1 ? matches[0].token : token
+        })
         if let bad = tokens.first(where: { known[$0] == nil }) {
             fail("\(bad) isn't on your other Macs, or is already here. Run `macsync preview` to see what can be installed.", code: 2)
         }

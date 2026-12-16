@@ -176,7 +176,10 @@ public struct Upgrader {
         let casks = (root["casks"] as? [[String: Any]] ?? []).compactMap { $0["name"] as? String }
             // ArtCraft Launcher keeps the Craft apps up to date itself.
             .filter { $0 != "macsync" && !Self.leftToTheirLauncher.contains($0) && !$0.hasSuffix("craft") && AppRef(source: .cask, name: $0).isSafe }
-        let apps = casks.isEmpty ? [:] : appNames(casks, brew: brew)
+        // This list has short names only. Homebrew loads a cask from someone's tap by its full one.
+        let full = casks.isEmpty ? [:] : Dictionary((InventoryReader.fullCaskNames(brew, runner: runner) ?? []).map { (CaskName.short($0), $0) },
+                                                    uniquingKeysWith: { a, _ in a })
+        let apps = casks.isEmpty ? [:] : appNames(casks.map { full[$0] ?? $0 }, brew: brew)
         for cask in root["casks"] as? [[String: Any]] ?? [] {
             guard let name = cask["name"] as? String, casks.contains(name) else { continue }
             let app = apps[name]
@@ -186,7 +189,7 @@ public struct Upgrader {
             if let disk = app?.version, Self.isAlready(disk, offered: offered, recorded: recorded, selfUpdating: selfUpdating) { continue }
             // The app's own version, unless it's only a shorter form of the recorded one (Android Studio).
             let from = selfUpdating && !recorded.hasPrefix(app?.version ?? recorded) ? app?.version ?? recorded : recorded
-            items.append(OutdatedItem(token: "cask:" + name, name: app?.name ?? name,
+            items.append(OutdatedItem(token: "cask:" + (full[name] ?? name), name: app?.name ?? name,
                                       from: from, to: offered, bundleID: app?.bundleID))
         }
         return items

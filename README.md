@@ -23,7 +23,7 @@ what's on them, and no IP addresses are kept. Settings > Count This Install Anon
 
 - **Dock:** apps, folders, spacers, links, order, position and size. Apps match by bundle ID,
   so they still line up when their paths differ between Macs.
-- **Apps:** Homebrew casks and formulae, and Mac App Store apps. You tick what you want.
+- **Apps:** Homebrew casks (from other people's taps too) and formulae, and Mac App Store apps. You tick what you want.
   MacSync never uninstalls anything.
 - **Settings (Pro):** about 34 macOS settings (trackpad, keyboard, Finder, Dock behavior,
   appearance, screenshots), plus the preferences of apps you pick under the gear menu,

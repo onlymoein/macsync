@@ -1,5 +1,10 @@
 # Changelog
 
+## 2.0.10
+
+- **Homebrew apps from other people's taps install on every Mac:** an app such as `alixrezax/tap/plume` was listed as just `plume`, which Homebrew couldn't find on a Mac without the tap, or refused because it didn't trust it. MacSync now uses the full name to install, update and uninstall it, so Homebrew adds the tap and trusts that one app. Only install these from taps you trust.
+- **Update MacSync on every Mac:** a Mac on 2.0.9 or older shows such an app as missing even when it has it. An app like this that you'd switched off may be offered once more.
+
 ## 2.0.9
 
 - **See what fills your disk:** the bar in Free Up Space is split into what takes the space: Apps, Documents, Code and projects, Photos, Music and Movies, iCloud Drive, Mail and Messages, App data, Developer tools, Caches, Temporary files, Other files, macOS and System Data. Each has its own colour, and the legend lists them biggest first. System Data is only what's left over now, so your own files don't hide in it. It's added up after the scan, so the list shows up as fast as before. `macsync clean --sizes` prints it too.

@@ -44,13 +44,48 @@ public struct AppRef: Hashable, Codable, Identifiable, Comparable {
     public var isSafe: Bool {
         switch source {
         case .cask, .formula:
-            return name.range(of: "^[A-Za-z0-9][A-Za-z0-9@+_./-]*$", options: .regularExpression) != nil
+            // A plain name, or owner/tap/name for one from someone's own tap.
+            let part = "[A-Za-z0-9][A-Za-z0-9@+_.-]*"
+            return name.range(of: "^\(part)(/\(part)/\(part))?$", options: .regularExpression) != nil
         case .appStore:
             return appStoreID?.range(of: "^[0-9]+$", options: .regularExpression) != nil
         case .direct:
             return DirectApp.isSafeBundleID(name)
         }
     }
+}
+
+/// Homebrew names a cask from someone's own tap owner/tap/cask, and only that full name installs it
+/// on a Mac without the tap. MacSync up to 2.0.9 recorded just the last part, so both forms still
+/// arrive from other Macs. Homebrew keeps one cask per short name on a Mac, whatever its tap.
+enum CaskName {
+    /// The full name, with Homebrew's own tap left off.
+    static func normalized(_ name: String) -> String {
+        let core = "homebrew/cask/"
+        return name.hasPrefix(core) ? String(name.dropFirst(core.count)) : name
+    }
+
+    /// "plume" for alixrezax/tap/plume.
+    static func short(_ name: String) -> String { name.split(separator: "/").last.map(String.init) ?? name }
+
+    static func isTapped(_ name: String) -> Bool { normalized(name).contains("/") }
+
+    /// The same key for cask:plume and cask:alixrezax/tap/plume. Any other token is its own key.
+    static func key(_ token: String) -> String {
+        token.hasPrefix("cask:") ? "cask:" + short(String(token.dropFirst(5))) : token
+    }
+
+    /// The short list, each with its full name where Homebrew gave one. Homebrew leaves a cask it
+    /// can't load out of the full list, and that must not look as if it was uninstalled.
+    static func merged(short: [String], full: [String]) -> [String] {
+        let names = Dictionary(full.map { (Self.short($0), normalized($0)) }, uniquingKeysWith: { a, _ in a })
+        return short.map { names[$0] ?? $0 }.sorted()
+    }
+}
+
+extension AppRef {
+    /// The name without its tap, for showing.
+    public var shortName: String { source == .cask ? CaskName.short(name) : name }
 }
 
 public struct InventoryReader {
@@ -66,6 +101,12 @@ public struct InventoryReader {
         let prefix = (brew as NSString).deletingLastPathComponent
         return ["PATH": "\(prefix):/usr/bin:/bin:/usr/sbin:/sbin",
                 "HOMEBREW_NO_AUTO_UPDATE": "1", "HOMEBREW_NO_ENV_HINTS": "1", "NONINTERACTIVE": "1"]
+    }
+
+    /// Every installed cask by its full name, or nil when Homebrew can't say.
+    static func fullCaskNames(_ brew: String, runner: CommandRunning) -> [String]? {
+        let result = runner.run(brew, ["list", "--cask", "--full-name", "-1"], input: nil, environment: brewEnvironment(brew))
+        return result.status == 0 ? lines(result.output).map(CaskName.normalized) : nil
     }
 
     public func read() -> Inventory {
@@ -86,7 +127,9 @@ public struct InventoryReader {
             let leaves = runner.run(brew, ["leaves", "--installed-on-request"], input: nil, environment: brewEnv)
             if casks.status == 0, leaves.status == 0 {
                 inventory.brewAvailable = true
-                inventory.casks = Self.lines(casks.output)
+                let full = Self.fullCaskNames(brew, runner: runner)
+                inventory.casks = CaskName.merged(short: Self.lines(casks.output), full: full ?? [])
+                inventory.fullCaskNames = full == nil ? nil : true
                 inventory.formulae = Self.lines(leaves.output)
                 let all = runner.run(brew, ["list", "--formula", "-1"], input: nil, environment: brewEnv)
                 if all.status == 0 { inventory.allFormulae = Self.lines(all.output) }
@@ -118,15 +161,18 @@ public struct InventoryReader {
         let wantedCasks = Set(inventory.casks), wantedFormulae = Set(inventory.formulae)
         for cask in root["casks"] as? [[String: Any]] ?? [] {
             guard let token = cask["token"] as? String else { continue }
+            // The name this cask has in the inventory: its full one when it's from someone's tap.
+            let full = (cask["full_token"] as? String).map(CaskName.normalized)
+            let name = [full, token].compactMap { $0 }.first(where: wantedCasks.contains)
             let artifacts = cask["artifacts"] as? [[String: Any]] ?? []
             let appNames = artifacts.compactMap { ($0["app"] as? [Any])?.first as? String }
             bundles.formUnion(appNames.map { ($0 as NSString).lastPathComponent })
             // Apps a .pkg cask installed (no app artifact) are Homebrew's too, not hand-installed.
-            if wantedCasks.contains(token) {
+            if name != nil {
                 bundles.formUnion(artifacts.flatMap { CaskCatalog.uninstallHints($0).flatMap(\.1) })
             }
-            guard wantedCasks.contains(token) else { continue }
-            let ref = AppRef(source: .cask, name: token)
+            guard let name else { continue }
+            let ref = AppRef(source: .cask, name: name)
             let path = appNames.first.map { env.applicationsDirectory.appendingPathComponent($0).path }
             details[ref.token] = AppDetail(displayName: (cask["name"] as? [String])?.first,
                                            summary: cask["desc"] as? String,

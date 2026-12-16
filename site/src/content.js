@@ -196,6 +196,7 @@ export const spaceDemo = [
 
 export const homebrewPoints = [
   "Install something with Homebrew on one Mac and the others offer it",
+  "Apps from other people's taps too: Homebrew adds the tap and trusts just that app",
   "Each Mac checks when MacSync opens and every six hours",
   "Apps, command-line tools, and apps that update themselves",
   "npm global packages and uv tools are kept current too",

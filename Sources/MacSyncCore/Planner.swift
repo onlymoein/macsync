@@ -240,15 +240,33 @@ public enum Planner {
         // downloaded here that Homebrew also publishes (Tailscale) is that cask, already installed.
         // The rules file can say more: a renamed cask, or bundle IDs that are a cask's app.
         let localBundles = (local.directApps ?? []).map(\.bundleID) + (local.details ?? [:]).values.compactMap(\.bundleID)
-        let casks = Set((local.casks + local.formulae + (local.allFormulae ?? []) + (local.directApps ?? []).compactMap(\.cask)).map(rules.cask)
+        let localCasks = local.casks.map(CaskName.normalized)
+        let casks = Set((localCasks + localCasks.map(CaskName.short) + local.formulae + (local.allFormulae ?? []) + (local.directApps ?? []).compactMap(\.cask)).map(rules.cask)
                         + localBundles.compactMap(rules.cask(forBundleID:)))
-        let formulae = Set(local.formulae + (local.allFormulae ?? []) + local.casks)
+        let formulae = Set(local.formulae + (local.allFormulae ?? []) + localCasks + localCasks.map(CaskName.short))
         let store = Set(local.appStore.map(\.id))
         let direct = Set((local.directApps ?? []).map(\.bundleID))
+        // Casks from someone's own tap, by short name, to recognize one that an older MacSync lists
+        // as just "plume". Two taps with the same short name leave it unclear, so then it isn't used.
+        var tapped: [String: Set<String>] = [:]
+        for name in others.flatMap({ $0.inventory?.casks ?? [] }).map(CaskName.normalized) where CaskName.isTapped(name) {
+            tapped[CaskName.short(name), default: []].insert(name)
+        }
+        let bundles = Dictionary(others.flatMap { machine in
+            (machine.inventory?.details ?? [:]).compactMap { token, detail in detail.bundleID.map { (token, $0) } }
+        }, uniquingKeysWith: { a, _ in a })
+        func fullName(_ name: String, in inventory: Inventory) -> String {
+            guard inventory.fullCaskNames != true, !CaskName.isTapped(name), let names = tapped[name], names.count == 1,
+                  let full = names.first else { return name }
+            // Homebrew's own cask can share the short name. Different apps stay apart.
+            if let mine = inventory.details?["cask:" + name]?.bundleID, let theirs = bundles["cask:" + full], mine != theirs { return name }
+            return full
+        }
         for machine in others {
             guard let inventory = machine.inventory else { continue }
             for (token, detail) in inventory.details ?? [:] where details[token] == nil { details[token] = detail.sanitized }
-            for name in inventory.casks.map(rules.cask) where !casks.contains(name) {
+            for name in inventory.casks.map({ rules.cask(fullName(CaskName.normalized($0), in: inventory)) })
+            where !casks.contains(name) && !casks.contains(CaskName.short(name)) {
                 found[AppRef(source: .cask, name: name), default: []].insert(machine.machineName)
             }
             for name in inventory.formulae where !formulae.contains(name) {
@@ -278,11 +296,12 @@ public enum Planner {
             detail.bundleID = bundle
             details[ref.token] = detail
         }
+        let never = Set(rules.neverOffer ?? [])
         let all = found.map { ref, machines in
             MissingApp(app: ref, fromMachines: machines.sorted(), detail: details[ref.token],
                        download: ref.source == .direct ? downloads[ref.name] : nil)
         }
-            .filter { $0.app.isSafe && !(rules.neverOffer ?? []).contains($0.app.token) }
+            .filter { $0.app.isSafe && !never.contains($0.app.token) && !never.contains(CaskName.key($0.app.token)) }
         return dedupedApps(all, localCasks: casks).sorted { $0.app < $1.app }
     }
 
@@ -383,7 +402,7 @@ public struct MissingApp: Equatable, Identifiable, Codable {
     public var canInstall: Bool { app.source != .direct || download?.canDownload == true }
 
     /// The name people recognize: "Android Studio" rather than the cask token.
-    public var displayName: String { detail?.displayName ?? app.name }
+    public var displayName: String { detail?.displayName ?? app.shortName }
 }
 
 extension AppDetail {

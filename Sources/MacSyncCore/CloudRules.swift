@@ -60,7 +60,7 @@ public struct CloudRules: Codable, Equatable {
 
     public func bundleIDs(forCask name: String) -> [String] {
         let name = cask(name)
-        return sameApps?.first { cask($0.cask) == name }?.bundleIDs ?? []
+        return (sameApps?.first { cask($0.cask) == name } ?? sameApps?.first { cask($0.cask) == CaskName.short(name) })?.bundleIDs ?? []
     }
 
     /// The notes for this version of MacSync, at most three and each shortened, so a mistake in the

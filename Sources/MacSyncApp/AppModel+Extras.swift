@@ -387,11 +387,13 @@ extension AppModel {
     }
 
     func updateAI(_ items: [AIAppStatus]) {
-        let brewCasks = Set(overview?.installedApps.filter { $0.app.source == .cask }.map(\.app.name) ?? [])
+        // By short name: one from someone's tap is listed by its full name.
+        let brewCasks = Dictionary((overview?.installedApps ?? []).filter { $0.app.source == .cask }.map { ($0.app.shortName, $0.app.token) },
+                                   uniquingKeysWith: { a, _ in a })
         let outdated = items.filter(\.needsUpdate).compactMap { status -> OutdatedItem? in
             guard case .cask(let token) = status.app.source else { return nil }
             // Already Homebrew's: a normal upgrade. Installed another way: Homebrew takes it over.
-            return OutdatedItem(token: (brewCasks.contains(token) ? "cask:" : "adopt:") + token, name: status.app.name,
+            return OutdatedItem(token: brewCasks[token] ?? "adopt:" + token, name: status.app.name,
                                 from: status.installedVersion ?? "?", to: status.latestVersion ?? "?", bundleID: status.app.bundleIDs.first)
         }
         upgrade(outdated)

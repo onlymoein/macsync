@@ -319,27 +319,37 @@ public final class Engine {
         var merged = state.removals ?? [:]
         for machine in store.load().machines where machine.machineID != env.machineID {
             for removal in machine.removals ?? [] where AppRef.isSafeToken(removal.token) || Self.isCraftToken(removal.token) {
-                if let mine = merged[removal.token], mine.at >= removal.at { continue }
+                // Kept by short name, so an older MacSync's cask:plume and alixrezax/tap/plume are one.
+                let key = CaskName.key(removal.token)
+                if let mine = merged[key], mine.at >= removal.at { continue }
                 var clean = removal
                 clean.name = String(removal.name.prefix(80))
                 clean.fromMachine = String(removal.fromMachine.prefix(80))
-                merged[removal.token] = clean
+                merged[key] = clean
             }
         }
         state.removals = merged.isEmpty ? nil : merged
+    }
+
+    /// The request to remove this app from all Macs, if there is one.
+    private static func removal(of app: MissingApp, in removals: [String: AppRemoval]?) -> AppRemoval? {
+        guard let removal = removals?[CaskName.key(app.app.token)], removal.active else { return nil }
+        // Only the short name matches: two apps that are known to differ aren't the same cask.
+        if removal.token != app.app.token, let theirs = removal.bundleID, let mine = app.detail?.bundleID, theirs != mine { return nil }
+        return removal
     }
 
     /// The apps this Mac offers the others: everything, minus what the person switched off.
     private func sharedInventory(_ state: LocalState) -> Inventory? {
         guard var inventory = state.inventory else { return nil }
         inventory.allFormulae = nil
-        let hidden = Set(state.unshared ?? [])
+        let hidden = Set((state.unshared ?? []).map(CaskName.key))
         guard !hidden.isEmpty else { return inventory }
-        inventory.casks.removeAll { hidden.contains(AppRef(source: .cask, name: $0).token) }
+        inventory.casks.removeAll { hidden.contains(CaskName.key(AppRef(source: .cask, name: $0).token)) }
         inventory.formulae.removeAll { hidden.contains(AppRef(source: .formula, name: $0).token) }
         inventory.appStore.removeAll { hidden.contains(AppRef(source: .appStore, name: $0.name, appStoreID: $0.id).token) }
         inventory.directApps?.removeAll { hidden.contains(AppRef(source: .direct, name: $0.bundleID).token) }
-        inventory.details = inventory.details?.filter { !hidden.contains($0.key) }
+        inventory.details = inventory.details?.filter { !hidden.contains(CaskName.key($0.key)) }
         return inventory
     }
 
@@ -363,8 +373,10 @@ public final class Engine {
     public func setShared(_ tokens: [String], _ shared: Bool) throws {
         stateLock.lock(); defer { stateLock.unlock() }
         var state = loadState()
-        var set = Set(state.unshared ?? [])
-        if shared { set.subtract(tokens) } else { set.formUnion(tokens) }
+        // Drops the short name an older version kept for the same cask, too.
+        let keys = Set(tokens.map(CaskName.key))
+        var set = Set(state.unshared ?? []).filter { !keys.contains(CaskName.key($0)) }
+        if !shared { set.formUnion(tokens) }
         state.unshared = set.isEmpty ? nil : set.sorted()
         try saveState(state)
         try sync(refreshInventory: false)
@@ -381,7 +393,7 @@ public final class Engine {
         var state = loadState()
         var removals = state.removals ?? [:]
         for app in apps where app.app.isSafe && !failed.contains(app.app.token) {
-            removals[app.app.token] = AppRemoval(token: app.app.token, name: app.displayName, bundleID: app.detail?.bundleID,
+            removals[CaskName.key(app.app.token)] = AppRemoval(token: app.app.token, name: app.displayName, bundleID: app.detail?.bundleID,
                                                  at: now(), active: true, fromMachine: env.machineName)
         }
         state.removals = removals.isEmpty ? nil : removals
@@ -413,12 +425,13 @@ public final class Engine {
     public func cancelRemoval(_ token: String) throws {
         stateLock.lock(); defer { stateLock.unlock() }
         var state = loadState()
-        guard var removal = state.removals?[token] else { return }
+        let key = CaskName.key(token)
+        guard var removal = state.removals?[key] else { return }
         removal.active = false
         removal.at = now()
         removal.fromMachine = env.machineName
-        state.removals?[token] = removal
-        state.keptHere = (state.keptHere ?? []).filter { $0 != token }
+        state.removals?[key] = removal
+        state.keptHere = (state.keptHere ?? []).filter { CaskName.key($0) != key }
         try saveState(state)
         try sync(refreshInventory: false)
     }
@@ -459,7 +472,11 @@ public final class Engine {
         case .cask, .formula:
             guard let brew = env.brewPath else { return InstallResult(app: ref, outcome: .failed, message: "Homebrew isn't installed.") }
             let args = ref.source == .cask ? ["uninstall", "--cask", ref.name] : ["uninstall", ref.name]
-            let result = runner.run(brew, args, input: nil, environment: InventoryReader.brewEnvironment(brew))
+            var result = runner.run(brew, args, input: nil, environment: InventoryReader.brewEnvironment(brew))
+            // With its tap gone, Homebrew knows an installed cask only by its short name.
+            if result.status != 0, ref.source == .cask, CaskName.isTapped(ref.name), result.stderr.contains("is unavailable") {
+                result = runner.run(brew, ["uninstall", "--cask", ref.shortName], input: nil, environment: InventoryReader.brewEnvironment(brew))
+            }
             if result.status == 0 { return InstallResult(app: ref, outcome: .removed, message: nil) }
             return InstallResult(app: ref, outcome: .failed,
                                  message: result.stderr.split(whereSeparator: \.isNewline).last.map(String.init) ?? "brew exited with \(result.status).")
@@ -799,15 +816,16 @@ public final class Engine {
             let excluded = Set(state.excludedSettings ?? [])
             settingsPlan?.changes.removeAll { excluded.contains($0.id) }
         }
-        let active = Set((state.removals ?? [:]).values.filter(\.active).map(\.token))
-        let missing = missingApps(state, others: others).filter { !active.contains($0.app.token) }
+        let missing = missingApps(state, others: others).filter { Self.removal(of: $0, in: state.removals) == nil }
         let deselected = Set(state.deselectedApps ?? [])
         let local = localApps(state)
-        let kept = Set(state.keptHere ?? [])
-        let toRemove = local.filter { active.contains($0.app.token) && !kept.contains($0.app.token) }
-            .map { app -> MissingApp in
+        let kept = Set((state.keptHere ?? []).map(CaskName.key))
+        let hidden = Set((state.unshared ?? []).map(CaskName.key))
+        let toRemove = local.filter { !kept.contains(CaskName.key($0.app.token)) }
+            .compactMap { app -> MissingApp? in
+                guard let removal = Self.removal(of: app, in: state.removals) else { return nil }
                 var copy = app
-                if let from = state.removals?[app.app.token]?.fromMachine { copy.fromMachines = [from] }
+                copy.fromMachines = [removal.fromMachine]
                 return copy
             }
         func keys(_ section: DockSection?) -> [String] { ((section?.apps ?? []) + (section?.others ?? [])).map(\.key) }
@@ -844,10 +862,10 @@ public final class Engine {
             settingsSkipped: settingsPlan?.skipped ?? [],
             appPrefDomains: state.appPrefDomains ?? [],
             skippedApps: missing.map(\.app.token).filter { deselected.contains($0) },
-            installedApps: local.filter { !active.contains($0.app.token) },
+            installedApps: local.filter { Self.removal(of: $0, in: state.removals) == nil },
             toRemove: toRemove,
             removed: (state.removals ?? [:]).values.filter(\.active).sorted { $0.at > $1.at },
-            unshared: state.unshared ?? [],
+            unshared: Set(state.unshared ?? []).union(local.map(\.app.token).filter { hidden.contains(CaskName.key($0)) }).sorted(),
             dockOrderFrom: dockOrder(state, everyone)?.machineID,
             dockPreview: plan,
             excludedSettings: state.excludedSettings ?? [],
@@ -861,9 +879,9 @@ public final class Engine {
         var found = Planner.missingApps(local: state.inventory ?? Inventory(), others: others, rules: rules)
         // Suites MacSync always offers (ArtCraft): any member this Mac lacks, from Homebrew.
         let inventory = state.inventory ?? Inventory()
-        let have = Set(inventory.casks)
+        let have = Set(inventory.casks.map(CaskName.short))
         let haveBundles = Set((inventory.directApps ?? []).map(\.bundleID))
-        let offered = Set(found.compactMap { $0.detail?.bundleID } + found.map(\.app.name))
+        let offered = Set(found.compactMap { $0.detail?.bundleID } + found.map(\.app.shortName))
         for suite in suites {
             for member in suite.members where !have.contains(member.cask) && !haveBundles.contains(member.bundleID)
                 && !offered.contains(member.bundleID) && !offered.contains(member.cask) {
@@ -890,7 +908,7 @@ public final class Engine {
                 let bin = (brew as NSString).deletingLastPathComponent
                 if FileManager.default.isExecutableFile(atPath: bin + "/" + missing.app.name) { return false }
             }
-            if (state.installedOtherwise ?? []).contains(missing.app.token) { return false }
+            if (state.installedOtherwise ?? []).contains(where: { CaskName.key($0) == CaskName.key(missing.app.token) }) { return false }
             // A simulated Mac (its Dock lives in a file) has only its own Applications folder, not this Mac's apps.
             guard env.dockFile == nil else { return true }
             let bundles = [missing.detail?.bundleID ?? (missing.app.source == .direct ? missing.app.name : nil)].compactMap { $0 }

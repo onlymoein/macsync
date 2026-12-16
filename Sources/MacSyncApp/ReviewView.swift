@@ -922,7 +922,7 @@ private struct DockIcon: View {
 
 extension AppSuite {
     public func member(for app: MissingApp) -> Member? {
-        members.first { m in app.app.name == m.cask || app.detail?.bundleID == m.bundleID || app.app.name == m.bundleID }
+        members.first { m in app.app.shortName == m.cask || app.detail?.bundleID == m.bundleID || app.app.name == m.bundleID }
     }
     public static func contains(_ app: MissingApp) -> Bool {
         if all.contains(where: { $0.member(for: app) != nil }) { return true }

@@ -151,8 +151,12 @@ public struct Inventory: Codable, Equatable {
     /// was asked for) is offered to other Macs; this stops one that is here as a dependency
     /// (poppler, ruby) being offered back as missing.
     public var allFormulae: [String]?
+    /// True when casks from someone's own tap are listed as owner/tap/cask. Without it (MacSync
+    /// 2.0.9 and older) a short name may stand for one of those.
+    public var fullCaskNames: Bool?
     public init(brewAvailable: Bool = false, casks: [String] = [], formulae: [String] = [], appStore: [AppStoreApp] = [],
-                details: [String: AppDetail]? = nil, directApps: [DirectApp]? = nil, allFormulae: [String]? = nil) {
+                details: [String: AppDetail]? = nil, directApps: [DirectApp]? = nil, allFormulae: [String]? = nil, fullCaskNames: Bool? = nil) {
+        self.fullCaskNames = fullCaskNames
         self.allFormulae = allFormulae
         self.directApps = directApps
         self.brewAvailable = brewAvailable

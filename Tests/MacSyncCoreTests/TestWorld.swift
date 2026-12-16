@@ -14,6 +14,8 @@ final class FakeRunner: CommandRunning {
     var failing: Set<String> = []
     var casks: [String] = []
     var formulae: [String] = []
+    /// What `brew info --json=v2` prints.
+    var brewInfo: String?
     /// What the internet serves, by address. Anything else fails like a missing page.
     var web: [String: Data] = [:]
     /// Makes `brew install <name>` fail with this message.
@@ -32,9 +34,18 @@ final class FakeRunner: CommandRunning {
             return CommandResult(status: 0, stdout: body)
         }
         if executable == "/usr/bin/xattr" || executable == "/usr/bin/open" { return CommandResult(status: 0) }
-        if arguments.first == "list" { return CommandResult(status: 0, stdout: Data(casks.joined(separator: "\n").utf8)) }
+        if arguments.first == "list" {
+            if arguments.contains("--formula") { return CommandResult(status: 0, stdout: Data(formulae.joined(separator: "\n").utf8)) }
+            // Like Homebrew: short names, unless asked for full ones.
+            let names = arguments.contains("--full-name") ? casks : casks.map(CaskName.short)
+            return CommandResult(status: 0, stdout: Data(names.joined(separator: "\n").utf8))
+        }
+        if arguments.first == "info", let brewInfo { return CommandResult(status: 0, stdout: Data(brewInfo.utf8)) }
         if arguments.first == "leaves" { return CommandResult(status: 0, stdout: Data(formulae.joined(separator: "\n").utf8)) }
         if arguments.first == "install", let name = arguments.last, let message = stderrFor[name] {
+            return CommandResult(status: 1, stderr: message)
+        }
+        if arguments.first == "uninstall", let name = arguments.last, let message = stderrFor[name] {
             return CommandResult(status: 1, stderr: message)
         }
         if let name = arguments.last, failing.contains(name) {
